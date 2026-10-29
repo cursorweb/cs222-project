@@ -1,0 +1,1 @@
+Jerry Zhang jerryz10 excited to explore JEV and create AIs to play the game.
