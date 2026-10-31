@@ -1,0 +1,12 @@
+{
+  "name": "arcade-io",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev --workspace @arcade/web",
+    "dev:worker": "npm run dev --workspace @arcade/realtime",
+    "build": "npm run build --workspace @arcade/web && npm run build --workspace @arcade/games",
+    "typecheck": "npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/realtime"
+  }
+}
