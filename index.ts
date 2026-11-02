@@ -2,9 +2,11 @@
 // from here. Only createGame exists so far; legalMoves, applyMove and
 // status come in later tasks (W3 onward).
 
-import { createWesternGame } from './western.js';
+import { createWesternGame, type WesternGame } from './western.js';
 
-export function createGame(type) {
+export type Game = WesternGame;
+
+export function createGame(type: string): Game {
   if (type === 'western') return createWesternGame();
   if (type === 'chinese') {
     throw new Error('Chinese checkers is not implemented yet (C1)');

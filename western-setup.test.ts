@@ -1,8 +1,8 @@
-import { createGame } from '../src/rules/index.js';
-import { SIZE, DARK, PIECES, isDarkSquare } from '../src/rules/western.js';
+import { createGame } from './index.js';
+import { SIZE, DARK, PIECES, isDarkSquare, type Cell, type Piece } from './western.js';
 
-function cellsWith(board, value) {
-  const found = [];
+function cellsWith(board: Cell[][], value: Piece): Array<[number, number]> {
+  const found: Array<[number, number]> = [];
   board.forEach((cells, row) => {
     cells.forEach((cell, col) => {
       if (cell === value) found.push([row, col]);
