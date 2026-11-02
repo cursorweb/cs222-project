@@ -19,18 +19,28 @@ export const PIECES = Object.freeze({
   DARK_KING: 'D',
   LIGHT_MAN: 'l',
   LIGHT_KING: 'L',
-});
+} as const);
 
-export function isDarkSquare(row, col) {
+export type Piece = (typeof PIECES)[keyof typeof PIECES];
+export type Cell = Piece | null;
+export type Player = typeof DARK | typeof LIGHT;
+
+export interface WesternGame {
+  type: 'western';
+  board: Cell[][];
+  turn: Player;
+}
+
+export function isDarkSquare(row: number, col: number): boolean {
   return (row + col) % 2 === 1;
 }
 
-export function createWesternGame() {
-  const board = [];
+export function createWesternGame(): WesternGame {
+  const board: Cell[][] = [];
   for (let row = 0; row < SIZE; row += 1) {
-    const cells = [];
+    const cells: Cell[] = [];
     for (let col = 0; col < SIZE; col += 1) {
-      let cell = null;
+      let cell: Cell = null;
       if (isDarkSquare(row, col)) {
         if (row <= 2) cell = PIECES.LIGHT_MAN;
         else if (row >= 5) cell = PIECES.DARK_MAN;
