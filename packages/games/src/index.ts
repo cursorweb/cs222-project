@@ -2,6 +2,16 @@ export type GameType = "western-checkers" | "chinese-checkers";
 export type PlayerColor = "dark" | "light";
 export type CheckersPiece = "d" | "D" | "l" | "L" | null;
 
+export const SIZE = 8;
+export const DARK: PlayerColor = "dark";
+export const LIGHT: PlayerColor = "light";
+export const PIECES = Object.freeze({
+  DARK_MAN: "d" as const,
+  DARK_KING: "D" as const,
+  LIGHT_MAN: "l" as const,
+  LIGHT_KING: "L" as const,
+});
+
 export interface Position {
   row: number;
   col: number;
@@ -22,25 +32,29 @@ export interface WesternCheckersState {
   winner?: PlayerColor;
 }
 
-const BOARD_SIZE = 8;
+const BOARD_SIZE = SIZE;
 const DIRECTIONS = [-1, 1] as const;
 const inBounds = ({ row, col }: Position) =>
   row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
 const samePosition = (a: Position, b: Position) => a.row === b.row && a.col === b.col;
-const otherPlayer = (player: PlayerColor): PlayerColor => player === "dark" ? "light" : "dark";
+const otherPlayer = (player: PlayerColor): PlayerColor => player === DARK ? LIGHT : DARK;
+
+export function isDarkSquare(row: number, col: number): boolean {
+  return (row + col) % 2 === 1;
+}
 
 function pieceOwner(piece: CheckersPiece): PlayerColor | null {
-  if (piece === "d" || piece === "D") return "dark";
-  if (piece === "l" || piece === "L") return "light";
+  if (piece === PIECES.DARK_MAN || piece === PIECES.DARK_KING) return DARK;
+  if (piece === PIECES.LIGHT_MAN || piece === PIECES.LIGHT_KING) return LIGHT;
   return null;
 }
 
 function isKing(piece: CheckersPiece): boolean {
-  return piece === "D" || piece === "L";
+  return piece === PIECES.DARK_KING || piece === PIECES.LIGHT_KING;
 }
 
 function forwardDirection(player: PlayerColor): number {
-  return player === "dark" ? -1 : 1;
+  return player === DARK ? -1 : 1;
 }
 
 function movementDirections(piece: Exclude<CheckersPiece, null>, player: PlayerColor): number[] {
@@ -81,13 +95,13 @@ function movesFrom(board: CheckersPiece[][], from: Position, player: PlayerColor
 export function createWesternCheckersGame(): WesternCheckersState {
   const board: CheckersPiece[][] = Array.from({ length: BOARD_SIZE }, (_, row) =>
     Array.from({ length: BOARD_SIZE }, (_, col) => {
-      if ((row + col) % 2 !== 1) return null;
-      if (row <= 2) return "l";
-      if (row >= 5) return "d";
+      if (!isDarkSquare(row, col)) return null;
+      if (row <= 2) return PIECES.LIGHT_MAN;
+      if (row >= 5) return PIECES.DARK_MAN;
       return null;
     }),
   );
-  return { type: "western-checkers", board, turn: "dark" };
+  return { type: "western-checkers", board, turn: DARK };
 }
 
 /** Returns the legal moves for the current player, enforcing compulsory captures. */
@@ -121,8 +135,9 @@ export function applyCheckersMove(state: WesternCheckersState, move: CheckersMov
   board[legalMove.to.row][legalMove.to.col] = piece;
   if (legalMove.capture) board[legalMove.capture.row][legalMove.capture.col] = null;
 
-  const promoted = (piece === "d" && legalMove.to.row === 0) || (piece === "l" && legalMove.to.row === BOARD_SIZE - 1);
-  if (promoted) piece = piece === "d" ? "D" : "L";
+  const promoted = (piece === PIECES.DARK_MAN && legalMove.to.row === 0)
+    || (piece === PIECES.LIGHT_MAN && legalMove.to.row === BOARD_SIZE - 1);
+  if (promoted) piece = piece === PIECES.DARK_MAN ? PIECES.DARK_KING : PIECES.LIGHT_KING;
   board[legalMove.to.row][legalMove.to.col] = piece;
 
   const nextState: WesternCheckersState = {
@@ -146,12 +161,17 @@ export function applyCheckersMove(state: WesternCheckersState, move: CheckersMov
   return nextState;
 }
 
-// Registered for the game selector; Chinese Checkers board geometry and rules are not implemented yet.
+// Chinese Checkers is registered but its board geometry and rules are not implemented yet.
 export function createChineseCheckersGame(): never {
   throw new Error("Chinese Checkers is not implemented yet");
 }
 
-export function createGame(type: GameType): WesternCheckersState {
-  if (type === "western-checkers") return createWesternCheckersGame();
-  return createChineseCheckersGame();
+/** Compatibility alias for the earlier Checkers prototype; game state stays canonical. */
+export const createWesternGame = createWesternCheckersGame;
+
+/** Shared factory; legacy short names resolve to the canonical game identifiers. */
+export function createGame(type: string): WesternCheckersState {
+  if (type === "western-checkers" || type === "western") return createWesternCheckersGame();
+  if (type === "chinese-checkers" || type === "chinese") return createChineseCheckersGame();
+  throw new Error(`Unknown game type: ${type}`);
 }
