@@ -1,0 +1,10 @@
+name = "arcade-realtime"
+main = "src/index.ts"
+compatibility_date = "2026-10-31"
+compatibility_flags = ["nodejs_compat"]
+[durable_objects]
+bindings = [ { name = "ENGINE_ACTOR", class_name = "EngineActor" }, { name = "SOCKET_ACTOR", class_name = "SocketActor" } ]
+[[migrations]]
+tag = "v1"
+new_classes = ["EngineActor", "SocketActor"]
+
