@@ -1,112 +1,379 @@
-import { useMemo, useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
+  CHINESE_HOLES,
   applyCheckersMove,
+  applyChineseCheckersMove,
+  createChineseCheckersGame,
   createWesternCheckersGame,
+  getChineseCheckersLegalMoves,
   getLegalMoves,
+  type CheckersMove,
+  type ChineseCheckersMove,
+  type ChineseCheckersState,
   type GameType,
+  type PlayerColor,
   type Position,
   type WesternCheckersState,
 } from "@arcade/games";
 
-const games: { id: GameType; label: string }[] = [
-  { id: "western-checkers", label: "Checkers" },
+const GAME_OPTIONS: { id: GameType; label: string }[] = [
+  { id: "western-checkers", label: "Western Checkers" },
   { id: "chinese-checkers", label: "Chinese Checkers" },
 ];
 
 const samePosition = (a: Position, b: Position) => a.row === b.row && a.col === b.col;
+
 const squareName = ({ row, col }: Position) => `${String.fromCharCode(97 + col)}${8 - row}`;
 
-function CheckersIcon() {
-  return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 16 16 29 3 16Z" /><path d="M16 10 22 16 16 22 10 16Z" /></svg>;
+const SQRT3 = Math.sqrt(3);
+const CHINESE_POINTS = CHINESE_HOLES.map((hole) => ({
+  x: SQRT3 * (hole.x + hole.z / 2),
+  y: 1.5 * hole.z,
+}));
+
+const CHINESE_BOUNDS = CHINESE_POINTS.reduce(
+  (bounds, point) => ({
+    minX: Math.min(bounds.minX, point.x),
+    maxX: Math.max(bounds.maxX, point.x),
+    minY: Math.min(bounds.minY, point.y),
+    maxY: Math.max(bounds.maxY, point.y),
+  }),
+  { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
+);
+
+const CHINESE_PADDING = 0.9;
+const CHINESE_VIEW_BOX = [
+  CHINESE_BOUNDS.minX - CHINESE_PADDING,
+  CHINESE_BOUNDS.minY - CHINESE_PADDING,
+  CHINESE_BOUNDS.maxX - CHINESE_BOUNDS.minX + CHINESE_PADDING * 2,
+  CHINESE_BOUNDS.maxY - CHINESE_BOUNDS.minY + CHINESE_PADDING * 2,
+].join(" ");
+
+function WesternIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3" />
+      <circle cx="9" cy="9" r="2.1" />
+      <circle cx="15" cy="15" r="2.1" />
+    </svg>
+  );
 }
 
-function ChineseCheckersIcon() {
-  return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 2 3.5 9.2L29 8l-5.2 8 5.2 8-9.5-3.2L16 30l-3.5-9.2L3 24l5.2-8L3 8l9.5 3.2L16 2Z" /></svg>;
+function ChineseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m12 2 2.6 6.9L22 6.2l-4.1 5.8L22 17.8l-7.4-2.7L12 22l-2.6-6.9L2 17.8l4.1-5.8L2 6.2l7.4 2.7L12 2Z" />
+    </svg>
+  );
 }
 
-function ArrowIcon() {
-  return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7" /></svg>;
+function RestartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <path d="M20 4v7h-7" />
+    </svg>
+  );
 }
 
-function ChevronIcon() {
-  return <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4" /></svg>;
+function PlayerCard({
+  color,
+  active,
+  isWinner,
+  finished,
+}: {
+  color: PlayerColor;
+  active: boolean;
+  isWinner: boolean;
+  finished: boolean;
+}) {
+  const name = color === "dark" ? "Dark" : "Light";
+  const status = isWinner ? "Winner" : finished ? "Game over" : active ? "To move" : "Waiting";
+  return (
+    <div className={`player-card ${color}${active ? " is-active" : ""}${isWinner ? " is-winner" : ""}`}>
+      <span className="player-marble" aria-hidden="true" />
+      <div className="player-meta">
+        <strong>{name}</strong>
+        <small>{status}</small>
+      </div>
+    </div>
+  );
+}
+
+function GameStage({
+  turn,
+  winner,
+  onNewGame,
+  children,
+}: {
+  turn: PlayerColor;
+  winner?: PlayerColor;
+  onNewGame: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="stage">
+      <PlayerCard
+        color="light"
+        active={!winner && turn === "light"}
+        isWinner={winner === "light"}
+        finished={Boolean(winner)}
+      />
+      <div className="playfield">
+        {children}
+        <button className="new-game" type="button" onClick={onNewGame}>
+          <RestartIcon />
+          New game
+        </button>
+      </div>
+      <PlayerCard
+        color="dark"
+        active={!winner && turn === "dark"}
+        isWinner={winner === "dark"}
+        finished={Boolean(winner)}
+      />
+    </section>
+  );
+}
+
+function WesternBoard({
+  game,
+  selected,
+  targets,
+  onSquare,
+}: {
+  game: WesternCheckersState;
+  selected: Position | null;
+  targets: CheckersMove[];
+  onSquare: (position: Position) => void;
+}) {
+  return (
+    <div className="board-frame">
+      <div className="board western-board" role="grid" aria-label="Western checkers board">
+        {game.board.flatMap((row, r) =>
+          row.map((piece, c) => {
+            const position = { row: r, col: c };
+            const isSelected = selected !== null && samePosition(selected, position);
+            const isTarget = targets.some((move) => samePosition(move.to, position));
+            const isKing = piece === "D" || piece === "L";
+            const label = piece
+              ? `${piece === "d" || piece === "D" ? "Dark" : "Light"}${isKing ? " king" : " piece"}, ${squareName(position)}`
+              : `Empty, ${squareName(position)}`;
+
+            return (
+              <button
+                key={`${r}-${c}`}
+                type="button"
+                role="gridcell"
+                aria-label={label}
+                aria-selected={isSelected}
+                className={`cell ${(r + c) % 2 ? "dark" : "light"}${isSelected ? " selected" : ""}${isTarget ? " target" : ""}`}
+                onClick={() => onSquare(position)}
+              >
+                {piece && (
+                  <span
+                    className={`piece ${piece.toLowerCase() === "d" ? "black" : "white"}${isKing ? " king" : ""}`}
+                  />
+                )}
+              </button>
+            );
+          }),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChineseBoard({
+  game,
+  selected,
+  targets,
+  onHole,
+}: {
+  game: ChineseCheckersState;
+  selected: number | null;
+  targets: ChineseCheckersMove[];
+  onHole: (id: number) => void;
+}) {
+  const targetIds = new Set(targets.map((move) => move.to));
+
+  return (
+    <svg
+      className="board chinese-board"
+      viewBox={CHINESE_VIEW_BOX}
+      role="grid"
+      aria-label="Chinese checkers board"
+    >
+      <defs>
+        <radialGradient id="hole-shade" cx="42%" cy="38%" r="72%">
+          <stop offset="0%" stopColor="#241619" />
+          <stop offset="100%" stopColor="#090607" />
+        </radialGradient>
+        <radialGradient id="dark-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#8a3541" />
+          <stop offset="48%" stopColor="#2a0e13" />
+          <stop offset="100%" stopColor="#080405" />
+        </radialGradient>
+        <radialGradient id="light-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#fffaf7" />
+          <stop offset="52%" stopColor="#e8c4bf" />
+          <stop offset="100%" stopColor="#ad6266" />
+        </radialGradient>
+      </defs>
+      {CHINESE_HOLES.map((hole) => {
+        const point = CHINESE_POINTS[hole.id];
+        const piece = game.board[hole.id];
+        const isSelected = selected === hole.id;
+        const isTarget = targetIds.has(hole.id);
+        const label = piece
+          ? `${piece === "dark" ? "Dark" : "Light"} marble, hole ${hole.id + 1}`
+          : `Empty hole ${hole.id + 1}`;
+
+        return (
+          <g
+            key={hole.id}
+            className="chinese-hole"
+            role="gridcell"
+            tabIndex={0}
+            aria-label={label}
+            aria-selected={isSelected}
+            onClick={() => onHole(hole.id)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onHole(hole.id);
+              }
+            }}
+          >
+            <circle className="hole" cx={point.x} cy={point.y} r={0.48} />
+            {isTarget && <circle className="target" cx={point.x} cy={point.y} r={0.5} />}
+            {piece && <circle className={`marble ${piece}`} cx={point.x} cy={point.y} r={0.4} />}
+            {isSelected && <circle className="selection" cx={point.x} cy={point.y} r={0.52} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
 }
 
 export function App() {
-  const [selected, setSelected] = useState<GameType>("western-checkers");
-  const [game, setGame] = useState<WesternCheckersState>(createWesternCheckersGame);
-  const [selectedSquare, setSelectedSquare] = useState<Position | null>(null);
-  const legalMoves = useMemo(() => getLegalMoves(game), [game]);
-  const selectedMoves = selectedSquare ? getLegalMoves(game, selectedSquare) : [];
+  const [selectedGame, setSelectedGame] = useState<GameType>("western-checkers");
+  const [western, setWestern] = useState<WesternCheckersState>(createWesternCheckersGame);
+  const [westernSelected, setWesternSelected] = useState<Position | null>(null);
+  const [chinese, setChinese] = useState<ChineseCheckersState>(createChineseCheckersGame);
+  const [chineseSelected, setChineseSelected] = useState<number | null>(null);
 
-  function handleSquareClick(position: Position) {
-    const chosenMove = selectedMoves.find((move) => samePosition(move.to, position));
-    if (chosenMove) {
-      const nextGame = applyCheckersMove(game, chosenMove);
-      setGame(nextGame);
-      setSelectedSquare(nextGame.continuation ?? null);
+  const westernTargets = westernSelected ? getLegalMoves(western, westernSelected) : [];
+  const chineseTargets = chineseSelected !== null
+    ? getChineseCheckersLegalMoves(chinese, chineseSelected)
+    : [];
+
+  function chooseGame(id: GameType) {
+    setSelectedGame(id);
+    setWesternSelected(null);
+    setChineseSelected(null);
+  }
+
+  function handleWesternSquare(position: Position) {
+    if (western.winner) {
+      setWesternSelected(null);
       return;
     }
 
-    const piece = game.board[position.row][position.col];
-    const belongsToCurrentPlayer = game.turn === "dark"
-      ? piece === "d" || piece === "D"
-      : piece === "l" || piece === "L";
-    if (belongsToCurrentPlayer && getLegalMoves(game, position).length > 0) {
-      setSelectedSquare(position);
+    const chosenMove = westernTargets.find((move) => samePosition(move.to, position));
+    if (chosenMove) {
+      const nextGame = applyCheckersMove(western, chosenMove);
+      setWestern(nextGame);
+      setWesternSelected(nextGame.continuation ?? null);
+      return;
+    }
+
+    const piece = western.board[position.row][position.col];
+    const owner: PlayerColor | null = piece === "d" || piece === "D"
+      ? "dark"
+      : piece === "l" || piece === "L"
+        ? "light"
+        : null;
+
+    if (owner === western.turn && getLegalMoves(western, position).length > 0) {
+      setWesternSelected(position);
     } else {
-      setSelectedSquare(null);
+      setWesternSelected(null);
     }
   }
 
-  function startNewGame() {
-    setGame(createWesternCheckersGame());
-    setSelectedSquare(null);
+  function handleChineseHole(id: number) {
+    if (chinese.winner) {
+      setChineseSelected(null);
+      return;
+    }
+
+    const chosenMove = chineseTargets.find((move) => move.to === id);
+    if (chosenMove) {
+      setChinese(applyChineseCheckersMove(chinese, chosenMove));
+      setChineseSelected(null);
+      return;
+    }
+
+    const isOwnMarble = chinese.board[id] === chinese.turn;
+    if (isOwnMarble && getChineseCheckersLegalMoves(chinese, id).length > 0) {
+      setChineseSelected(id);
+    } else {
+      setChineseSelected(null);
+    }
   }
 
-  const status = game.winner
-    ? `${game.winner === "dark" ? "Dark" : "Light"} wins!`
-    : `${game.turn === "dark" ? "Dark" : "Light"} to move${game.continuation ? " - continue the capture" : ""}`;
+  function resetWestern() {
+    setWestern(createWesternCheckersGame());
+    setWesternSelected(null);
+  }
 
-  return <main className="shell">
-    <header>
-      <a className="brand" href="#home"><b>A</b> arcade<span>.io</span></a>
-      <nav><a className="active" href="#games">Games</a><a href="#ranked">Ranked</a><a href="#community">Community</a></nav>
-      <button className="guest">Guest <ChevronIcon /></button>
-    </header>
-    <section className="intro">
-      <div><small>THE ARCADE FOR YOUR NEXT MOVE</small><h1>Good games.<br/><span>Great rivalries.</span></h1><p>Jump into a quick match, find your rhythm, and climb the ranks.</p></div>
-      <label className="matchmaking-status" title="Matchmaking will be available when the realtime service is connected">MATCHMAKING COMING SOON</label>
-    </section>
-    <section className="layout">
-      <aside>
-        <label className="kicker">PICK YOUR GAME <span>02</span></label>
-        {games.map((gameOption) => <button key={gameOption.id} onClick={() => setSelected(gameOption.id)} className={`game ${selected === gameOption.id ? "chosen" : ""}`}>
-          <i>{gameOption.id === "western-checkers" ? <CheckersIcon /> : <ChineseCheckersIcon />}</i>
-          <span><b>{gameOption.label}</b><small>{gameOption.id === "chinese-checkers" ? <>Coming soon &middot; 2&ndash;6 players</> : <>Classic strategy &middot; 2 players</>}</small></span>
-          <em><ArrowIcon /></em>
-        </button>)}
-        <div className="rank"><small>YOUR RANK</small><h2>&mdash; <span>unranked</span></h2><hr/><p>Play your first match to get placed.</p></div>
-      </aside>
-      <article>
-        <div className="title"><div><small>QUICK PLAY</small><h2>{selected === "western-checkers" ? "Checkers" : "Chinese Checkers"}</h2></div><label>LOCAL GAME</label></div>
-        {selected === "western-checkers" ? <>
-          <p className="turn-status" aria-live="polite">{status}</p>
-          <div className="board" role="grid" aria-label="Interactive Checkers board">{game.board.flatMap((row, r) => row.map((piece, c) => {
-            const position = { row: r, col: c };
-            const isSelected = selectedSquare !== null && samePosition(selectedSquare, position);
-            const isTarget = selectedMoves.some((move) => samePosition(move.to, position));
-            const label = piece
-              ? `${piece === "d" || piece === "D" ? "Dark" : "Light"}${piece === "D" || piece === "L" ? " king" : " piece"}, ${squareName(position)}`
-              : `Empty, ${squareName(position)}`;
-            return <button key={`${r}-${c}`} type="button" role="gridcell" aria-label={label} aria-selected={isSelected} className={`cell ${(r + c) % 2 ? "dark" : "light"} ${isSelected ? "selected" : ""} ${isTarget ? "target" : ""}`} onClick={() => handleSquareClick(position)}>
-              {piece && <span className={`piece ${piece.toLowerCase() === "d" ? "black" : "white"} ${piece === "D" || piece === "L" ? "king" : ""}`}>{piece === "D" || piece === "L" ? "K" : ""}</span>}
-            </button>;
-          }))}</div>
-          <div className="play"><small>{legalMoves.length} LEGAL MOVE{legalMoves.length === 1 ? "" : "S"}</small><button onClick={startNewGame}>New game</button></div>
-        </> : <div className="soon"><strong><ChineseCheckersIcon /></strong><h2>Chinese Checkers</h2><p>The star board is being prepared. Check back soon.</p></div>}
-      </article>
-    </section>
-    <footer>ARCADE.IO &middot; PLAY WELL <span>BUILT FOR THE NEXT MOVE</span></footer>
-  </main>;
+  function resetChinese() {
+    setChinese(createChineseCheckersGame());
+    setChineseSelected(null);
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="top-bar">
+        <nav className="game-nav" aria-label="Choose a game">
+          {GAME_OPTIONS.map((option) => {
+            const isActive = option.id === selectedGame;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={isActive ? "is-active" : ""}
+                aria-pressed={isActive}
+                onClick={() => chooseGame(option.id)}
+              >
+                {option.id === "western-checkers" ? <WesternIcon /> : <ChineseIcon />}
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      {selectedGame === "western-checkers" ? (
+        <GameStage turn={western.turn} winner={western.winner} onNewGame={resetWestern}>
+          <WesternBoard
+            game={western}
+            selected={westernSelected}
+            targets={westernTargets}
+            onSquare={handleWesternSquare}
+          />
+        </GameStage>
+      ) : (
+        <GameStage turn={chinese.turn} winner={chinese.winner} onNewGame={resetChinese}>
+          <ChineseBoard
+            game={chinese}
+            selected={chineseSelected}
+            targets={chineseTargets}
+            onHole={handleChineseHole}
+          />
+        </GameStage>
+      )}
+    </main>
+  );
 }
