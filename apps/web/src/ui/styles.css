@@ -144,6 +144,44 @@ button {
   transform: translateX(12px);
 }
 
+.player-count-toggle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+  background: rgba(20, 15, 18, 0.7);
+  color: var(--muted);
+  font-family: "DM Mono", monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.player-count-toggle:hover {
+  border-color: rgba(255, 95, 109, 0.6);
+  color: var(--ink);
+}
+
+.player-count-toggle strong {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--red-deep);
+  color: #fff;
+  font-size: 10px;
+}
+
 .game-nav {
   display: flex;
   gap: 6px;
@@ -195,20 +233,27 @@ button {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(140px, 190px) minmax(0, 560px) minmax(140px, 190px);
-  grid-template-areas: "light board dark";
+  grid-template-areas: "players-left board players-right";
   justify-content: center;
   align-items: center;
   gap: clamp(20px, 4vw, 52px);
   padding: 14px 0 28px;
 }
 
-.player-card.light {
-  grid-area: light;
-  justify-self: end;
+.player-column {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  width: 100%;
 }
 
-.player-card.dark {
-  grid-area: dark;
+.players-left {
+  grid-area: players-left;
+  justify-items: end;
+}
+
+.players-right {
+  grid-area: players-right;
   justify-self: start;
 }
 
@@ -275,6 +320,30 @@ button {
     inset 0 3px 5px rgba(255, 255, 255, 0.85),
     inset 0 -6px 9px rgba(118, 46, 52, 0.35),
     0 6px 12px rgba(0, 0, 0, 0.5);
+}
+
+.player-card.red .player-marble {
+  background: radial-gradient(circle at 34% 28%, #ff8491, #cb354d 48%, #67101e 100%);
+  border: 2px solid #ff9ca7;
+  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.3), inset 0 -6px 9px rgba(68, 5, 16, 0.55), 0 6px 12px rgba(0, 0, 0, 0.4);
+}
+
+.player-card.blue .player-marble {
+  background: radial-gradient(circle at 34% 28%, #78c5f5, #277fc2 48%, #12345e 100%);
+  border: 2px solid #a4dbfa;
+  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.3), inset 0 -6px 9px rgba(5, 27, 58, 0.55), 0 6px 12px rgba(0, 0, 0, 0.4);
+}
+
+.player-card.green .player-marble {
+  background: radial-gradient(circle at 34% 28%, #81e5ae, #2d9b65 48%, #123f2c 100%);
+  border: 2px solid #a7edc5;
+  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.3), inset 0 -6px 9px rgba(5, 42, 26, 0.55), 0 6px 12px rgba(0, 0, 0, 0.4);
+}
+
+.player-card.yellow .player-marble {
+  background: radial-gradient(circle at 34% 28%, #ffe98a, #d29a27 48%, #71430c 100%);
+  border: 2px solid #fff0a9;
+  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.36), inset 0 -6px 9px rgba(74, 38, 0, 0.5), 0 6px 12px rgba(0, 0, 0, 0.4);
 }
 
 .player-meta {
@@ -480,6 +549,26 @@ button {
   stroke: #ffe6e0;
 }
 
+.chinese-hole .marble.red {
+  fill: url(#red-marble);
+  stroke: #ff9ca7;
+}
+
+.chinese-hole .marble.blue {
+  fill: url(#blue-marble);
+  stroke: #a4dbfa;
+}
+
+.chinese-hole .marble.green {
+  fill: url(#green-marble);
+  stroke: #a7edc5;
+}
+
+.chinese-hole .marble.yellow {
+  fill: url(#yellow-marble);
+  stroke: #fff0a9;
+}
+
 .chinese-hole:hover .marble {
   filter: brightness(1.15);
 }
@@ -538,6 +627,12 @@ button {
 }
 
 :root[data-theme="light"] .theme-toggle {
+  border-color: rgba(91, 56, 62, 0.18);
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 6px 16px rgba(83, 48, 54, 0.1);
+}
+
+:root[data-theme="light"] .player-count-toggle {
   border-color: rgba(91, 56, 62, 0.18);
   background: rgba(255, 255, 255, 0.76);
   box-shadow: 0 6px 16px rgba(83, 48, 54, 0.1);
@@ -620,17 +715,20 @@ button {
   .stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
-      "light dark"
+      "players-left players-right"
       "board board";
     align-items: stretch;
     gap: 16px;
     padding-top: 6px;
   }
 
-  .player-card.light,
-  .player-card.dark {
+  .player-column {
+    align-content: start;
+    gap: 8px;
+  }
+
+  .player-card {
     max-width: none;
-    justify-self: stretch;
   }
 
   .playfield {
@@ -654,6 +752,12 @@ button {
   .theme-toggle {
     position: static;
     align-self: flex-end;
+    transform: none;
+  }
+
+  .player-count-toggle {
+    position: static;
+    align-self: flex-start;
     transform: none;
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   CHINESE_HOLES,
+  CHINESE_PLAYER_COUNTS,
   applyCheckersMove,
   applyChineseCheckersMove,
   createChineseCheckersGame,
@@ -10,6 +11,8 @@ import {
   type CheckersMove,
   type ChineseCheckersMove,
   type ChineseCheckersState,
+  type ChinesePlayerColor,
+  type ChinesePlayerCount,
   type GameType,
   type PlayerColor,
   type Position,
@@ -20,6 +23,11 @@ const GAME_OPTIONS: { id: GameType; label: string }[] = [
   { id: "western-checkers", label: "Western Checkers" },
   { id: "chinese-checkers", label: "Chinese Checkers" },
 ];
+
+const WESTERN_PLAYERS: PlayerColor[] = ["light", "dark"];
+type DisplayPlayerColor = PlayerColor | ChinesePlayerColor;
+
+const playerName = (color: DisplayPlayerColor) => color.charAt(0).toUpperCase() + color.slice(1);
 
 const samePosition = (a: Position, b: Position) => a.row === b.row && a.col === b.col;
 
@@ -95,12 +103,12 @@ function PlayerCard({
   isWinner,
   finished,
 }: {
-  color: PlayerColor;
+  color: DisplayPlayerColor;
   active: boolean;
   isWinner: boolean;
   finished: boolean;
 }) {
-  const name = color === "dark" ? "Dark" : "Light";
+  const name = playerName(color);
   const status = isWinner ? "Winner" : finished ? "Game over" : active ? "To move" : "Waiting";
   return (
     <div className={`player-card ${color}${active ? " is-active" : ""}${isWinner ? " is-winner" : ""}`}>
@@ -114,24 +122,30 @@ function PlayerCard({
 }
 
 function GameStage({
+  players,
   turn,
   winner,
   onNewGame,
   children,
 }: {
-  turn: PlayerColor;
-  winner?: PlayerColor;
+  players: readonly DisplayPlayerColor[];
+  turn: DisplayPlayerColor;
+  winner?: DisplayPlayerColor;
   onNewGame: () => void;
   children: ReactNode;
 }) {
+  const splitAt = Math.ceil(players.length / 2);
   return (
     <section className="stage">
-      <PlayerCard
-        color="light"
-        active={!winner && turn === "light"}
-        isWinner={winner === "light"}
-        finished={Boolean(winner)}
-      />
+      <div className="player-column players-left">
+        {players.slice(0, splitAt).map((color) => <PlayerCard
+          key={color}
+          color={color}
+          active={!winner && turn === color}
+          isWinner={winner === color}
+          finished={Boolean(winner)}
+        />)}
+      </div>
       <div className="playfield">
         {children}
         <button className="new-game" type="button" onClick={onNewGame}>
@@ -139,12 +153,15 @@ function GameStage({
           New game
         </button>
       </div>
-      <PlayerCard
-        color="dark"
-        active={!winner && turn === "dark"}
-        isWinner={winner === "dark"}
-        finished={Boolean(winner)}
-      />
+      <div className="player-column players-right">
+        {players.slice(splitAt).map((color) => <PlayerCard
+          key={color}
+          color={color}
+          active={!winner && turn === color}
+          isWinner={winner === color}
+          finished={Boolean(winner)}
+        />)}
+      </div>
     </section>
   );
 }
@@ -232,6 +249,26 @@ function ChineseBoard({
           <stop offset="52%" stopColor="var(--light-marble-middle)" />
           <stop offset="100%" stopColor="var(--light-marble-shadow)" />
         </radialGradient>
+        <radialGradient id="red-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#ff8491" />
+          <stop offset="52%" stopColor="#cb354d" />
+          <stop offset="100%" stopColor="#67101e" />
+        </radialGradient>
+        <radialGradient id="blue-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#78c5f5" />
+          <stop offset="52%" stopColor="#277fc2" />
+          <stop offset="100%" stopColor="#12345e" />
+        </radialGradient>
+        <radialGradient id="green-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#81e5ae" />
+          <stop offset="52%" stopColor="#2d9b65" />
+          <stop offset="100%" stopColor="#123f2c" />
+        </radialGradient>
+        <radialGradient id="yellow-marble" cx="34%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#ffe98a" />
+          <stop offset="52%" stopColor="#d29a27" />
+          <stop offset="100%" stopColor="#71430c" />
+        </radialGradient>
       </defs>
       {CHINESE_HOLES.map((hole) => {
         const point = CHINESE_POINTS[hole.id];
@@ -239,7 +276,7 @@ function ChineseBoard({
         const isSelected = selected === hole.id;
         const isTarget = targetIds.has(hole.id);
         const label = piece
-          ? `${piece === "dark" ? "Dark" : "Light"} marble, hole ${hole.id + 1}`
+          ? `${playerName(piece)} marble, hole ${hole.id + 1}`
           : `Empty hole ${hole.id + 1}`;
 
         return (
@@ -291,6 +328,13 @@ export function App() {
   function chooseGame(id: GameType) {
     setSelectedGame(id);
     setWesternSelected(null);
+    setChineseSelected(null);
+  }
+
+  function cycleChinesePlayerCount() {
+    const currentIndex = CHINESE_PLAYER_COUNTS.indexOf(chinese.playerCount);
+    const nextCount = CHINESE_PLAYER_COUNTS[(currentIndex + 1) % CHINESE_PLAYER_COUNTS.length] as ChinesePlayerCount;
+    setChinese(createChineseCheckersGame(nextCount));
     setChineseSelected(null);
   }
 
@@ -356,6 +400,17 @@ export function App() {
   return (
     <main className="app-shell">
       <header className="top-bar">
+        {selectedGame === "chinese-checkers" && (
+          <button
+            className="player-count-toggle"
+            type="button"
+            onClick={cycleChinesePlayerCount}
+            aria-label={`Change player count, currently ${chinese.playerCount} players`}
+          >
+            <span>Players</span>
+            <strong>{chinese.playerCount}</strong>
+          </button>
+        )}
         <nav className="game-nav" aria-label="Choose a game">
           {GAME_OPTIONS.map((option) => {
             const isActive = option.id === selectedGame;
@@ -388,7 +443,7 @@ export function App() {
       </header>
 
       {selectedGame === "western-checkers" ? (
-        <GameStage turn={western.turn} winner={western.winner} onNewGame={resetWestern}>
+        <GameStage players={WESTERN_PLAYERS} turn={western.turn} winner={western.winner} onNewGame={resetWestern}>
           <WesternBoard
             game={western}
             selected={westernSelected}
@@ -397,7 +452,7 @@ export function App() {
           />
         </GameStage>
       ) : (
-        <GameStage turn={chinese.turn} winner={chinese.winner} onNewGame={resetChinese}>
+        <GameStage players={chinese.players} turn={chinese.turn} winner={chinese.winner} onNewGame={resetChinese}>
           <ChineseBoard
             game={chinese}
             selected={chineseSelected}
