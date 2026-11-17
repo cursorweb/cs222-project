@@ -9,8 +9,42 @@
   --red: #ff3b4e;
   --red-bright: #ff5f6d;
   --red-deep: #a80f22;
+  --page-background:
+    radial-gradient(ellipse 70% 55% at 50% -10%, rgba(214, 20, 44, 0.28), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 88% 88%, rgba(112, 10, 24, 0.22), transparent 70%),
+    linear-gradient(180deg, #0b0a0c 0%, #09090b 45%, #070607 100%);
+  --chinese-hole-highlight: #241619;
+  --chinese-hole-shadow: #090607;
+  --dark-marble-highlight: #8a3541;
+  --dark-marble-middle: #2a0e13;
+  --dark-marble-shadow: #080405;
+  --light-marble-highlight: #fffaf7;
+  --light-marble-middle: #e8c4bf;
+  --light-marble-shadow: #ad6266;
   background: var(--bg);
   color: var(--ink);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8f5f2;
+  --ink: #2c2225;
+  --muted: #77676c;
+  --red: #c82d45;
+  --red-bright: #e14258;
+  --red-deep: #951f32;
+  --page-background:
+    radial-gradient(ellipse 68% 48% at 50% -10%, rgba(237, 102, 122, 0.2), transparent 72%),
+    radial-gradient(ellipse 44% 42% at 88% 88%, rgba(232, 188, 192, 0.4), transparent 72%),
+    linear-gradient(180deg, #fffdfb 0%, #f8f5f2 48%, #f1ece8 100%);
+  --chinese-hole-highlight: #fdf7f3;
+  --chinese-hole-shadow: #cbb8b3;
+  --dark-marble-highlight: #9a4050;
+  --dark-marble-middle: #461722;
+  --dark-marble-shadow: #1a090e;
+  --light-marble-highlight: #ffffff;
+  --light-marble-middle: #f1d9d1;
+  --light-marble-shadow: #bf7777;
 }
 
 * {
@@ -21,10 +55,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse 70% 55% at 50% -10%, rgba(214, 20, 44, 0.28), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 88% 88%, rgba(112, 10, 24, 0.22), transparent 70%),
-    linear-gradient(180deg, #0b0a0c 0%, #09090b 45%, #070607 100%);
+  background: var(--page-background);
   background-attachment: fixed;
 }
 
@@ -42,9 +73,75 @@ button {
 }
 
 .top-bar {
+  position: relative;
   display: flex;
   justify-content: center;
   padding: 30px 0 20px;
+}
+
+.theme-toggle {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+  background: rgba(20, 15, 18, 0.7);
+  color: var(--muted);
+  font-family: "DM Mono", monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.theme-toggle:hover {
+  border-color: rgba(255, 95, 109, 0.6);
+  color: var(--ink);
+}
+
+.theme-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle-track {
+  display: inline-flex;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 999px;
+  background: #5b1a27;
+  transition: background 0.2s ease;
+}
+
+.theme-toggle-track span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff8f7;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
+  transition: transform 0.2s ease;
+}
+
+.theme-toggle[aria-checked="true"] .theme-toggle-track {
+  background: var(--red);
+}
+
+.theme-toggle[aria-checked="true"] .theme-toggle-track span {
+  transform: translateX(12px);
 }
 
 .game-nav {
@@ -440,6 +537,85 @@ button {
   stroke-linejoin: round;
 }
 
+:root[data-theme="light"] .theme-toggle {
+  border-color: rgba(91, 56, 62, 0.18);
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 6px 16px rgba(83, 48, 54, 0.1);
+}
+
+:root[data-theme="light"] .game-nav {
+  background: linear-gradient(180deg, #fffefd, #efe8e4);
+  border-color: rgba(91, 56, 62, 0.16);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.9), 0 14px 32px rgba(83, 48, 54, 0.12);
+}
+
+:root[data-theme="light"] .player-card {
+  border-color: rgba(91, 56, 62, 0.14);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94), rgba(244, 236, 232, 0.96));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.9), 0 18px 36px rgba(83, 48, 54, 0.13);
+}
+
+:root[data-theme="light"] .player-card.is-active {
+  border-color: rgba(200, 45, 69, 0.55);
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.9),
+    0 0 0 1px rgba(200, 45, 69, 0.13),
+    0 18px 38px rgba(200, 45, 69, 0.16);
+}
+
+:root[data-theme="light"] .board-frame {
+  background: linear-gradient(145deg, #f4deda 0%, #fffdfb 48%, #e8c8c8 100%);
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.95),
+    0 28px 58px rgba(83, 48, 54, 0.16),
+    0 0 50px rgba(200, 45, 69, 0.1);
+}
+
+:root[data-theme="light"] .cell.light {
+  background: linear-gradient(145deg, #fffdfa, #ebddd7);
+}
+
+:root[data-theme="light"] .cell.dark {
+  background: linear-gradient(145deg, #c85a6b, #983143);
+}
+
+:root[data-theme="light"] .cell.light:hover {
+  background: linear-gradient(145deg, #fff, #f0deda);
+}
+
+:root[data-theme="light"] .cell.dark:hover {
+  background: linear-gradient(145deg, #d66b7a, #a83e50);
+}
+
+:root[data-theme="light"] .chinese-board {
+  filter:
+    drop-shadow(0 26px 38px rgba(83, 48, 54, 0.2))
+    drop-shadow(0 0 26px rgba(200, 45, 69, 0.1));
+}
+
+:root[data-theme="light"] .chinese-hole .hole {
+  stroke: #b79696;
+}
+
+:root[data-theme="light"] .chinese-hole:hover .hole {
+  stroke: #943142;
+}
+
+:root[data-theme="light"] .new-game {
+  border-color: rgba(91, 56, 62, 0.17);
+  background: linear-gradient(180deg, #fffefd, #eee5e1);
+  color: #5d4a4e;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.9), 0 9px 18px rgba(83, 48, 54, 0.12);
+}
+
+:root[data-theme="light"] .new-game:hover {
+  color: #3a282c;
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.95),
+    0 12px 22px rgba(83, 48, 54, 0.18),
+    0 0 18px rgba(200, 45, 69, 0.13);
+}
+
 @media (max-width: 900px) {
   .stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -469,7 +645,16 @@ button {
   }
 
   .top-bar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
     padding: 18px 0 12px;
+  }
+
+  .theme-toggle {
+    position: static;
+    align-self: flex-end;
+    transform: none;
   }
 
   .game-nav {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   CHINESE_HOLES,
   applyCheckersMove,
@@ -72,6 +72,19 @@ function RestartIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M20 11a8 8 0 1 0-2.3 5.7" />
       <path d="M20 4v7h-7" />
+    </svg>
+  );
+}
+
+function ThemeIcon({ light }: { light: boolean }) {
+  return light ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20.5 15.4A8.4 8.4 0 0 1 8.6 3.5 8.5 8.5 0 1 0 20.5 15.4Z" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.6" />
+      <path d="M12 2.5v2M12 19.5v2M21.5 12h-2M4.5 12h-2M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4M18.7 18.7l-1.4-1.4M6.7 6.7 5.3 5.3" />
     </svg>
   );
 }
@@ -206,18 +219,18 @@ function ChineseBoard({
     >
       <defs>
         <radialGradient id="hole-shade" cx="42%" cy="38%" r="72%">
-          <stop offset="0%" stopColor="#241619" />
-          <stop offset="100%" stopColor="#090607" />
+          <stop offset="0%" stopColor="var(--chinese-hole-highlight)" />
+          <stop offset="100%" stopColor="var(--chinese-hole-shadow)" />
         </radialGradient>
         <radialGradient id="dark-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#8a3541" />
-          <stop offset="48%" stopColor="#2a0e13" />
-          <stop offset="100%" stopColor="#080405" />
+          <stop offset="0%" stopColor="var(--dark-marble-highlight)" />
+          <stop offset="48%" stopColor="var(--dark-marble-middle)" />
+          <stop offset="100%" stopColor="var(--dark-marble-shadow)" />
         </radialGradient>
         <radialGradient id="light-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#fffaf7" />
-          <stop offset="52%" stopColor="#e8c4bf" />
-          <stop offset="100%" stopColor="#ad6266" />
+          <stop offset="0%" stopColor="var(--light-marble-highlight)" />
+          <stop offset="52%" stopColor="var(--light-marble-middle)" />
+          <stop offset="100%" stopColor="var(--light-marble-shadow)" />
         </radialGradient>
       </defs>
       {CHINESE_HOLES.map((hole) => {
@@ -258,6 +271,7 @@ function ChineseBoard({
 
 export function App() {
   const [selectedGame, setSelectedGame] = useState<GameType>("western-checkers");
+  const [isLightMode, setIsLightMode] = useState(() => localStorage.getItem("arcade-theme") === "light");
   const [western, setWestern] = useState<WesternCheckersState>(createWesternCheckersGame);
   const [westernSelected, setWesternSelected] = useState<Position | null>(null);
   const [chinese, setChinese] = useState<ChineseCheckersState>(createChineseCheckersGame);
@@ -267,6 +281,12 @@ export function App() {
   const chineseTargets = chineseSelected !== null
     ? getChineseCheckersLegalMoves(chinese, chineseSelected)
     : [];
+
+  useEffect(() => {
+    const theme = isLightMode ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("arcade-theme", theme);
+  }, [isLightMode]);
 
   function chooseGame(id: GameType) {
     setSelectedGame(id);
@@ -353,6 +373,18 @@ export function App() {
             );
           })}
         </nav>
+        <button
+          className="theme-toggle"
+          type="button"
+          role="switch"
+          aria-checked={isLightMode}
+          aria-label={`Switch to ${isLightMode ? "dark" : "light"} mode`}
+          onClick={() => setIsLightMode((value) => !value)}
+        >
+          <ThemeIcon light={isLightMode} />
+          <span className="theme-toggle-track" aria-hidden="true"><span /></span>
+          <span>{isLightMode ? "Light" : "Dark"}</span>
+        </button>
       </header>
 
       {selectedGame === "western-checkers" ? (
