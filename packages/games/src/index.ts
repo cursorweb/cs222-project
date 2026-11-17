@@ -1,3 +1,7 @@
+import { createChineseCheckersGame, type ChineseCheckersState } from "./chinese.js";
+
+export * from "./chinese.js";
+
 export type GameType = "western-checkers" | "chinese-checkers";
 export type PlayerColor = "dark" | "light";
 export type CheckersPiece = "d" | "D" | "l" | "L" | null;
@@ -54,7 +58,7 @@ function isKing(piece: CheckersPiece): boolean {
 }
 
 function forwardDirection(player: PlayerColor): number {
-  return player === DARK ? -1 : 1;
+  return player === DARK ? 1 : -1;
 }
 
 function movementDirections(piece: Exclude<CheckersPiece, null>, player: PlayerColor): number[] {
@@ -96,12 +100,12 @@ export function createWesternCheckersGame(): WesternCheckersState {
   const board: CheckersPiece[][] = Array.from({ length: BOARD_SIZE }, (_, row) =>
     Array.from({ length: BOARD_SIZE }, (_, col) => {
       if (!isDarkSquare(row, col)) return null;
-      if (row <= 2) return PIECES.LIGHT_MAN;
-      if (row >= 5) return PIECES.DARK_MAN;
+      if (row <= 2) return PIECES.DARK_MAN;
+      if (row >= 5) return PIECES.LIGHT_MAN;
       return null;
     }),
   );
-  return { type: "western-checkers", board, turn: DARK };
+  return { type: "western-checkers", board, turn: LIGHT };
 }
 
 /** Returns the legal moves for the current player, enforcing compulsory captures. */
@@ -135,8 +139,8 @@ export function applyCheckersMove(state: WesternCheckersState, move: CheckersMov
   board[legalMove.to.row][legalMove.to.col] = piece;
   if (legalMove.capture) board[legalMove.capture.row][legalMove.capture.col] = null;
 
-  const promoted = (piece === PIECES.DARK_MAN && legalMove.to.row === 0)
-    || (piece === PIECES.LIGHT_MAN && legalMove.to.row === BOARD_SIZE - 1);
+  const promoted = (piece === PIECES.DARK_MAN && legalMove.to.row === BOARD_SIZE - 1)
+    || (piece === PIECES.LIGHT_MAN && legalMove.to.row === 0);
   if (promoted) piece = piece === PIECES.DARK_MAN ? PIECES.DARK_KING : PIECES.LIGHT_KING;
   board[legalMove.to.row][legalMove.to.col] = piece;
 
@@ -161,16 +165,14 @@ export function applyCheckersMove(state: WesternCheckersState, move: CheckersMov
   return nextState;
 }
 
-// Chinese Checkers is registered but its board geometry and rules are not implemented yet.
-export function createChineseCheckersGame(): never {
-  throw new Error("Chinese Checkers is not implemented yet");
-}
-
 /** Compatibility alias for the earlier Checkers prototype; game state stays canonical. */
 export const createWesternGame = createWesternCheckersGame;
 
 /** Shared factory; legacy short names resolve to the canonical game identifiers. */
-export function createGame(type: string): WesternCheckersState {
+export function createGame(type: "western-checkers" | "western"): WesternCheckersState;
+export function createGame(type: "chinese-checkers" | "chinese"): ChineseCheckersState;
+export function createGame(type: string): WesternCheckersState | ChineseCheckersState;
+export function createGame(type: string): WesternCheckersState | ChineseCheckersState {
   if (type === "western-checkers" || type === "western") return createWesternCheckersGame();
   if (type === "chinese-checkers" || type === "chinese") return createChineseCheckersGame();
   throw new Error(`Unknown game type: ${type}`);

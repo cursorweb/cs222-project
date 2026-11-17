@@ -21,5 +21,5 @@ The Worker can be run separately with `npm run dev:worker`. Its Socket.IO server
 
 ## Game status
 
-- Western Checkers: initial board and shared model are in place; legal move rules are not yet implemented.
-- Chinese Checkers: registered as a game type; board geometry and rules are not yet implemented.
+- Western Checkers: playable locally for two players, with compulsory captures, multi-jumps, kings, win detection, and white moving first from the bottom.
+- Chinese Checkers: playable locally for two players, with the 121-hole star board, steps, chained jumps, win detection, and white moving first from the bottom.

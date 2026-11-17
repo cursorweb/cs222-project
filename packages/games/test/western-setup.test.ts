@@ -1,4 +1,4 @@
-import { createGame, SIZE, DARK, PIECES, isDarkSquare } from "../src/index.js";
+import { createGame, SIZE, LIGHT, PIECES, isDarkSquare } from "../src/index.js";
 
 function cellsWith(board: (string | null)[][], value: string) {
   const found: [number, number][] = [];
@@ -33,20 +33,20 @@ describe("Western Checkers starting position", () => {
     });
   });
 
-  test("light fills rows 0-2, dark fills rows 5-7, and rows 3-4 are empty", () => {
-    cellsWith(game.board, PIECES.LIGHT_MAN).forEach(([row]) => expect(row).toBeLessThanOrEqual(2));
-    cellsWith(game.board, PIECES.DARK_MAN).forEach(([row]) => expect(row).toBeGreaterThanOrEqual(5));
+  test("dark fills rows 0-2, light fills rows 5-7, and rows 3-4 are empty", () => {
+    cellsWith(game.board, PIECES.DARK_MAN).forEach(([row]) => expect(row).toBeLessThanOrEqual(2));
+    cellsWith(game.board, PIECES.LIGHT_MAN).forEach(([row]) => expect(row).toBeGreaterThanOrEqual(5));
     expect(game.board[3].every((cell) => cell === null)).toBe(true);
     expect(game.board[4].every((cell) => cell === null)).toBe(true);
   });
 
-  test("the bottom-left corner contains a dark man", () => {
+  test("the bottom-left corner contains a light man", () => {
     expect(isDarkSquare(7, 0)).toBe(true);
-    expect(game.board[7][0]).toBe(PIECES.DARK_MAN);
+    expect(game.board[7][0]).toBe(PIECES.LIGHT_MAN);
   });
 
-  test("dark moves first and the state uses the canonical game ID", () => {
-    expect(game.turn).toBe(DARK);
+  test("light moves first and the state uses the canonical game ID", () => {
+    expect(game.turn).toBe(LIGHT);
     expect(game.type).toBe("western-checkers");
   });
 
@@ -63,7 +63,8 @@ describe("shared game factory", () => {
     expect(() => createGame("chess")).toThrow("Unknown game type");
   });
 
-  test("reports Chinese Checkers as not implemented", () => {
-    expect(() => createGame("chinese-checkers")).toThrow("not implemented");
+  test("creates a Chinese Checkers game", () => {
+    const game = createGame("chinese-checkers");
+    expect(game.type).toBe("chinese-checkers");
   });
 });
