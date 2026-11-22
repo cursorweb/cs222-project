@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { CircleDot, Moon, RotateCcw, Star, Sun } from "lucide-react";
 import {
   CHINESE_HOLES,
   CHINESE_PLAYER_COUNTS,
@@ -57,46 +58,6 @@ const CHINESE_VIEW_BOX = [
   CHINESE_BOUNDS.maxY - CHINESE_BOUNDS.minY + CHINESE_PADDING * 2,
 ].join(" ");
 
-function WesternIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3" />
-      <circle cx="9" cy="9" r="2.1" />
-      <circle cx="15" cy="15" r="2.1" />
-    </svg>
-  );
-}
-
-function ChineseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m12 2 2.6 6.9L22 6.2l-4.1 5.8L22 17.8l-7.4-2.7L12 22l-2.6-6.9L2 17.8l4.1-5.8L2 6.2l7.4 2.7L12 2Z" />
-    </svg>
-  );
-}
-
-function RestartIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
-      <path d="M20 4v7h-7" />
-    </svg>
-  );
-}
-
-function ThemeIcon({ light }: { light: boolean }) {
-  return light ? (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M20.5 15.4A8.4 8.4 0 0 1 8.6 3.5 8.5 8.5 0 1 0 20.5 15.4Z" />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="3.6" />
-      <path d="M12 2.5v2M12 19.5v2M21.5 12h-2M4.5 12h-2M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4M18.7 18.7l-1.4-1.4M6.7 6.7 5.3 5.3" />
-    </svg>
-  );
-}
-
 function PlayerCard({
   color,
   active,
@@ -112,8 +73,8 @@ function PlayerCard({
   const status = isWinner ? "Winner" : finished ? "Game over" : active ? "To move" : "Waiting";
   return (
     <div className={`player-card ${color}${active ? " is-active" : ""}${isWinner ? " is-winner" : ""}`}>
-      <span className="player-marble" aria-hidden="true" />
-      <div className="player-meta">
+      <span className="player-marble size-9.5 shrink-0 rounded-full max-[560px]:size-7.5" aria-hidden="true" />
+      <div className="player-meta grid min-w-0 gap-1">
         <strong>{name}</strong>
         <small>{status}</small>
       </div>
@@ -149,7 +110,7 @@ function GameStage({
       <div className="playfield">
         {children}
         <button className="new-game" type="button" onClick={onNewGame}>
-          <RestartIcon />
+          <RotateCcw aria-hidden="true" />
           New game
         </button>
       </div>
@@ -398,7 +359,7 @@ export function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell mx-auto flex min-h-screen w-full max-w-[1180px] flex-col px-4 pb-6 min-[560px]:px-8 min-[560px]:pb-9">
       <header className="top-bar">
         {selectedGame === "chinese-checkers" && (
           <button
@@ -422,7 +383,7 @@ export function App() {
                 aria-pressed={isActive}
                 onClick={() => chooseGame(option.id)}
               >
-                {option.id === "western-checkers" ? <WesternIcon /> : <ChineseIcon />}
+                {option.id === "western-checkers" ? <CircleDot aria-hidden="true" /> : <Star aria-hidden="true" />}
                 <span>{option.label}</span>
               </button>
             );
@@ -436,7 +397,7 @@ export function App() {
           aria-label={`Switch to ${isLightMode ? "dark" : "light"} mode`}
           onClick={() => setIsLightMode((value) => !value)}
         >
-          <ThemeIcon light={isLightMode} />
+          {isLightMode ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
           <span className="theme-toggle-track" aria-hidden="true"><span /></span>
           <span>{isLightMode ? "Light" : "Dark"}</span>
         </button>

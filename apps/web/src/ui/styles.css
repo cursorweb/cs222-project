@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
 
 :root {
   color-scheme: dark;
@@ -61,15 +62,6 @@ body {
 
 button {
   font: inherit;
-}
-
-.app-shell {
-  width: min(1180px, 100%);
-  min-height: 100vh;
-  margin: 0 auto;
-  padding: 0 32px 36px;
-  display: flex;
-  flex-direction: column;
 }
 
 .top-bar {
@@ -297,13 +289,6 @@ button {
     0 22px 48px rgba(0, 0, 0, 0.5);
 }
 
-.player-marble {
-  width: 38px;
-  height: 38px;
-  flex: none;
-  border-radius: 50%;
-}
-
 .player-card.dark .player-marble {
   background: radial-gradient(circle at 34% 28%, #86323d, #2a0e13 48%, #080405 100%);
   border: 2px solid #7f303b;
@@ -344,12 +329,6 @@ button {
   background: radial-gradient(circle at 34% 28%, #ffe98a, #d29a27 48%, #71430c 100%);
   border: 2px solid #fff0a9;
   box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.36), inset 0 -6px 9px rgba(74, 38, 0, 0.5), 0 6px 12px rgba(0, 0, 0, 0.4);
-}
-
-.player-meta {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
 }
 
 .player-meta strong {
@@ -738,10 +717,6 @@ button {
 }
 
 @media (max-width: 560px) {
-  .app-shell {
-    padding: 0 16px 24px;
-  }
-
   .top-bar {
     align-items: stretch;
     flex-direction: column;
@@ -780,11 +755,6 @@ button {
   .player-card {
     padding: 12px;
     gap: 10px;
-  }
-
-  .player-marble {
-    width: 30px;
-    height: 30px;
   }
 
   .player-meta strong {
