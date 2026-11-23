@@ -1,7 +1,9 @@
 const configuredUrl = (import.meta.env.VITE_REALTIME_URL ?? "").replace(/\/$/, "");
 
 export function apiUrl(path: string): string {
-  return `${configuredUrl}/api${path}`;
+  // `/api` exists only so the Vite dev proxy can forward it to the Worker.
+  // A deployed client talks to the Worker directly, which serves `/lobbies`.
+  return configuredUrl ? `${configuredUrl}${path}` : `/api${path}`;
 }
 
 export function wsUrl(code: string, token: string): string {

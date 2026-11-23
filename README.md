@@ -40,6 +40,8 @@ In the waiting room you can pick any vacant seat ("Switch here") instead of taki
 - `GET /lobbies/:code` → public lobby snapshot (no seat tokens)
 - `GET /ws?lobby=CODE&token=TOKEN` → WebSocket for that lobby
 
+The `/api` prefix exists only in development, where Vite proxies `/api/*` to the Worker and strips it. A deployed client talks to the Worker directly at `/lobbies` and `/ws` — never `/api/lobbies`.
+
 Clients send `join` (optionally with a `seatId`), `move`, `start`, `restart`, `leave`, `claim-host`, and `set-player-count` (host-only, waiting Chinese lobbies) messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version, and broadcasts a per-recipient snapshot. Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
 
 ## Commands
@@ -53,19 +55,47 @@ npm run smoke --workspace @arcade/realtime   # with the worker running
 
 ## Deployment
 
-Deployment is manual. Set `VITE_REALTIME_URL` to the deployed Worker before building the web app:
+Deployment is manual. There are two independent resources: a Worker (lobby authority) and a Pages site (the React client). `VITE_REALTIME_URL` is baked into the client at build time, so it must be correct *before* `vite build`.
+
+### Preview (use this for testing a branch)
+
+The preview resources have separate names, so they cannot overwrite production: Worker `arcade-realtime-dev`, Pages deployment on branch `preview` at `https://preview.arcade-web.pages.dev`.
+
+1. Deploy the preview Worker and copy the URL it prints:
+
+   ```sh
+   npm run deploy:preview:worker
+   ```
+
+2. Paste that URL into `apps/web/.env.preview` (once):
+
+   ```
+   VITE_REALTIME_URL=https://arcade-realtime-dev.<your-subdomain>.workers.dev
+   ```
+
+3. Build against that URL and deploy the Pages preview:
+
+   ```sh
+   npm run deploy:preview:web
+   ```
+
+Or run both steps at once with `npm run deploy:preview` after filling in `.env.preview`.
+
+To delete the preview later: `npx wrangler pages deployment list --project-name arcade-web` then `npx wrangler pages deployment delete <id>`, and `npx wrangler delete arcade-realtime-dev`.
+
+### Production
 
 ```sh
 # Unix:
-export VITE_REALTIME_URL=https://your-worker.workers.dev
+export VITE_REALTIME_URL=https://arcade-realtime.<your-subdomain>.workers.dev
 # Windows PowerShell:
-$env:VITE_REALTIME_URL = "https://your-worker.workers.dev"
+$env:VITE_REALTIME_URL = "https://arcade-realtime.<your-subdomain>.workers.dev"
 
 npm run deploy:worker
 npm run deploy:web
 ```
 
-`npm run deploy:web` builds the client and deploys `apps/web/dist` to the `arcade-web` Cloudflare Pages project (`apps/web/wrangler.toml`). Copy `.env.example` to `.env` for local overrides; leave the variable empty to keep using the Vite dev proxy.
+`npm run deploy:web` builds the client and deploys `apps/web/dist` to the `arcade-web` Cloudflare Pages project. Copy `.env.example` to `.env` for local overrides; leave the variable empty to keep using the Vite dev proxy.
 
 ## Game status
 

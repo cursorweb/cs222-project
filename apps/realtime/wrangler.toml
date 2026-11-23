@@ -11,9 +11,9 @@ bindings = [ { name = "LOBBY", class_name = "LobbyActor" } ]
 
 [[migrations]]
 tag = "v1"
-new_classes = ["EngineActor", "SocketActor"]
+new_sqlite_classes = ["EngineActor", "SocketActor"]
 
 [[migrations]]
 tag = "v2"
-new_classes = ["LobbyActor"]
-deleted_classes = ["EngineActor", "SocketActor"]
+new_sqlite_classes = ["LobbyActor"]
+deleted_classes = ["EngineActor", "SocketActor"]   # keep the existing deleted_classes line
