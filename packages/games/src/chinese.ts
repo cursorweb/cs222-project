@@ -1,5 +1,3 @@
-import type { PlayerColor } from "./index.js";
-
 export interface CubeCoord {
   x: number;
   y: number;
@@ -98,16 +96,54 @@ export const CHINESE_JUMPS: readonly (readonly ChineseJump[])[] = CHINESE_HOLES.
   return jumps;
 });
 
-export const CHINESE_HOME_ARMS: Record<PlayerColor, { start: number; target: number }> = {
-  dark: { start: 5, target: 2 },
-  light: { start: 2, target: 5 },
+export const CHINESE_PLAYER_COUNTS = [2, 3, 4, 6] as const;
+export type ChinesePlayerCount = typeof CHINESE_PLAYER_COUNTS[number];
+export type ChinesePlayerColor = "light" | "dark" | "red" | "blue" | "green" | "yellow";
+
+export interface ChinesePlayerSetup {
+  color: ChinesePlayerColor;
+  startArm: number;
+  targetArm: number;
+}
+
+/** Standard layouts: two players occupy opposing points; three occupy alternating points. */
+export const CHINESE_PLAYER_SETUPS: Record<ChinesePlayerCount, readonly ChinesePlayerSetup[]> = {
+  2: [
+    { color: "light", startArm: 2, targetArm: 5 },
+    { color: "dark", startArm: 5, targetArm: 2 },
+  ],
+  3: [
+    { color: "light", startArm: 0, targetArm: 3 },
+    { color: "dark", startArm: 2, targetArm: 5 },
+    { color: "red", startArm: 4, targetArm: 1 },
+  ],
+  4: [
+    { color: "light", startArm: 1, targetArm: 4 },
+    { color: "dark", startArm: 2, targetArm: 5 },
+    { color: "red", startArm: 4, targetArm: 1 },
+    { color: "blue", startArm: 5, targetArm: 2 },
+  ],
+  6: [
+    { color: "light", startArm: 0, targetArm: 3 },
+    { color: "dark", startArm: 1, targetArm: 4 },
+    { color: "red", startArm: 2, targetArm: 5 },
+    { color: "blue", startArm: 3, targetArm: 0 },
+    { color: "green", startArm: 4, targetArm: 1 },
+    { color: "yellow", startArm: 5, targetArm: 2 },
+  ],
 };
+
+export function getChineseCheckersPlayers(playerCount: ChinesePlayerCount): readonly ChinesePlayerSetup[] {
+  return CHINESE_PLAYER_SETUPS[playerCount];
+}
 
 export interface ChineseCheckersState {
   type: "chinese-checkers";
-  board: (PlayerColor | null)[];
-  turn: PlayerColor;
-  winner?: PlayerColor;
+  board: (ChinesePlayerColor | null)[];
+  playerCount: ChinesePlayerCount;
+  players: ChinesePlayerColor[];
+  turn: ChinesePlayerColor;
+  winner?: ChinesePlayerColor;
 }
 
 export interface ChineseCheckersMove {
@@ -116,13 +152,14 @@ export interface ChineseCheckersMove {
   path: number[];
 }
 
-export function createChineseCheckersGame(): ChineseCheckersState {
-  const board: (PlayerColor | null)[] = CHINESE_HOLES.map((hole) => {
-    if (hole.arm === CHINESE_HOME_ARMS.dark.start) return "dark";
-    if (hole.arm === CHINESE_HOME_ARMS.light.start) return "light";
-    return null;
+export function createChineseCheckersGame(playerCount: ChinesePlayerCount = 2): ChineseCheckersState {
+  const playerSetups = getChineseCheckersPlayers(playerCount);
+  const board: (ChinesePlayerColor | null)[] = CHINESE_HOLES.map((hole) => {
+    const player = playerSetups.find((setup) => setup.startArm === hole.arm);
+    return player?.color ?? null;
   });
-  return { type: "chinese-checkers", board, turn: "light" };
+  const players = playerSetups.map((setup) => setup.color);
+  return { type: "chinese-checkers", board, playerCount, players, turn: players[0] };
 }
 
 function jumpDestinations(state: ChineseCheckersState, origin: number): { to: number; path: number[] }[] {
@@ -193,10 +230,14 @@ export function applyChineseCheckersMove(
   const nextState: ChineseCheckersState = {
     type: "chinese-checkers",
     board,
-    turn: piece === "dark" ? "light" : "dark",
+    playerCount: state.playerCount,
+    players: [...state.players],
+    turn: state.players[(state.players.indexOf(piece) + 1) % state.players.length],
   };
 
-  const targetArm = CHINESE_HOME_ARMS[piece].target;
+  const targetArm = getChineseCheckersPlayers(state.playerCount)
+    .find((setup) => setup.color === piece)?.targetArm;
+  if (targetArm === undefined) throw new Error("Unknown Chinese checkers player");
   const completed = CHINESE_HOLES.every(
     (hole) => hole.arm !== targetArm || board[hole.id] === piece,
   );

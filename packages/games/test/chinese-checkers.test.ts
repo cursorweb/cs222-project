@@ -1,5 +1,6 @@
 import {
   CHINESE_HOLES,
+  CHINESE_PLAYER_COUNTS,
   applyChineseCheckersMove,
   createChineseCheckersGame,
   getChineseCheckersLegalMoves,
@@ -20,6 +21,16 @@ describe("Chinese Checkers board", () => {
     expect(game.board.filter((piece) => piece === "dark")).toHaveLength(10);
     expect(game.board.filter((piece) => piece === "light")).toHaveLength(10);
     expect(game.turn).toBe("light");
+  });
+
+  test.each(CHINESE_PLAYER_COUNTS)("sets up %i players with ten marbles each", (playerCount) => {
+    const game = createChineseCheckersGame(playerCount);
+
+    expect(game.players).toHaveLength(playerCount);
+    expect(game.turn).toBe(game.players[0]);
+    game.players.forEach((player) => {
+      expect(game.board.filter((piece) => piece === player)).toHaveLength(10);
+    });
   });
 });
 
@@ -55,7 +66,13 @@ describe("Chinese Checkers moves", () => {
     board[6] = "dark";
     board[21] = "dark";
 
-    const moves = getChineseCheckersLegalMoves({ type: "chinese-checkers", board, turn: "light" }, 0);
+    const moves = getChineseCheckersLegalMoves({
+      type: "chinese-checkers",
+      board,
+      playerCount: 2,
+      players: ["light", "dark"],
+      turn: "light",
+    }, 0);
     const chain = moves.find((move) => move.to === 30);
 
     expect(chain?.path).toEqual([13, 30]);
@@ -70,10 +87,27 @@ describe("Chinese Checkers moves", () => {
     board[111] = null;
     board[50] = "light";
 
-    const state: ChineseCheckersState = { type: "chinese-checkers", board, turn: "light" };
+    const state: ChineseCheckersState = {
+      type: "chinese-checkers",
+      board,
+      playerCount: 2,
+      players: ["light", "dark"],
+      turn: "light",
+    };
     expect(getChineseCheckersLegalMoves(state, 50).some((move) => move.to === 111)).toBe(true);
 
     const next = applyChineseCheckersMove(state, { from: 50, to: 111, path: [111] });
     expect(next.winner).toBe("light");
+  });
+
+  test("advances through every player in a multiplayer game", () => {
+    const game = createChineseCheckersGame(3);
+    const firstMove = getChineseCheckersLegalMoves(game)[0];
+    const afterFirstMove = applyChineseCheckersMove(game, firstMove);
+    const secondMove = getChineseCheckersLegalMoves(afterFirstMove)[0];
+    const afterSecondMove = applyChineseCheckersMove(afterFirstMove, secondMove);
+
+    expect(afterFirstMove.turn).toBe(game.players[1]);
+    expect(afterSecondMove.turn).toBe(game.players[2]);
   });
 });
