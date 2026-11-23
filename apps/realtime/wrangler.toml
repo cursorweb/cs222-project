@@ -2,9 +2,18 @@ name = "arcade-realtime"
 main = "src/index.ts"
 compatibility_date = "2026-10-31"
 compatibility_flags = ["nodejs_compat"]
+
+[vars]
+LOBBY_TTL_HOURS = "24"
+
 [durable_objects]
-bindings = [ { name = "ENGINE_ACTOR", class_name = "EngineActor" }, { name = "SOCKET_ACTOR", class_name = "SocketActor" } ]
+bindings = [ { name = "LOBBY", class_name = "LobbyActor" } ]
+
 [[migrations]]
 tag = "v1"
 new_classes = ["EngineActor", "SocketActor"]
 
+[[migrations]]
+tag = "v2"
+new_classes = ["LobbyActor"]
+deleted_classes = ["EngineActor", "SocketActor"]

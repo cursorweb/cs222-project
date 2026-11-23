@@ -1,0 +1,212 @@
+import {
+  DEFAULT_TTL_MS,
+  createLobby,
+  isClientMessage,
+  isCreateLobbyRequest,
+  publicView,
+  reduceLobby,
+  type CreateLobbyRequest,
+  type Lobby,
+  type LobbyAction,
+  type LobbyErrorCode,
+  type ReduceResult,
+  type SeatToken,
+  type ServerMessage,
+} from "@arcade/multiplayer";
+
+export interface Env {
+  LOBBY: DurableObjectNamespace;
+  /** Idle lobby lifetime in hours. Override with a Worker variable. */
+  LOBBY_TTL_HOURS?: string;
+  ALLOWED_ORIGIN?: string;
+}
+
+interface InitRequest extends CreateLobbyRequest {
+  code: string;
+  token: SeatToken;
+  name?: string;
+}
+
+/** One Durable Object per invite code. Owns the authoritative state and all sockets. */
+export class LobbyActor implements DurableObject {
+  private lobby: Lobby | null = null;
+  private loaded = false;
+  private readonly sessions = new Map<WebSocket, SeatToken>();
+
+  constructor(private readonly state: DurableObjectState, private readonly env: Env) {}
+
+  private get ttlMs(): number {
+    const hours = Number(this.env.LOBBY_TTL_HOURS ?? "24");
+    return Number.isFinite(hours) && hours > 0 ? hours * 3_600_000 : DEFAULT_TTL_MS;
+  }
+
+  private async ensureLoaded(): Promise<void> {
+    if (this.loaded) return;
+    await this.state.blockConcurrencyWhile(async () => {
+      this.lobby = (await this.state.storage.get<Lobby>("lobby")) ?? null;
+      this.loaded = true;
+    });
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    await this.ensureLoaded();
+    const url = new URL(request.url);
+
+    if (url.pathname === "/init" && request.method === "POST") return this.init(request);
+    if (url.pathname === "/snapshot" && request.method === "GET") return this.snapshot();
+    if (url.pathname === "/ws" && request.method === "GET") return this.upgrade(request, url);
+    return new Response("Not found", { status: 404 });
+  }
+
+  private async init(request: Request): Promise<Response> {
+    if (this.lobby) return new Response("Lobby already exists", { status: 409 });
+    let body: InitRequest;
+    try {
+      body = (await request.json()) as InitRequest;
+    } catch {
+      return new Response("Invalid JSON", { status: 400 });
+    }
+    if (
+      !isCreateLobbyRequest(body)
+      || typeof body.code !== "string"
+      || typeof body.token !== "string"
+    ) {
+      return new Response("Invalid lobby request", { status: 400 });
+    }
+
+    const lobby = createLobby({
+      code: body.code,
+      game: body.game,
+      playerCount: body.playerCount,
+      token: body.token,
+      name: body.name,
+      ttlMs: this.ttlMs,
+    });
+    await this.persist(lobby);
+    this.lobby = lobby;
+    return Response.json(publicView(lobby, body.token));
+  }
+
+  private snapshot(): Response {
+    if (!this.lobby) return new Response("Lobby not found", { status: 404 });
+    return Response.json(publicView(this.lobby));
+  }
+
+  private upgrade(request: Request, url: URL): Response {
+    if (!this.lobby) return new Response("Lobby not found", { status: 404 });
+    const token = url.searchParams.get("token");
+    if (!token) return new Response("Missing token", { status: 400 });
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+
+    // workers-types models the pair as [client, server] (newer runtimes also expose .client/.server).
+    const pair = new WebSocketPair();
+    this.handleSocket(pair[1], token);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private handleSocket(socket: WebSocket, token: SeatToken): void {
+    socket.accept();
+    this.sessions.set(socket, token);
+    this.dispatch(null, token, { type: "join", token });
+
+    socket.addEventListener("message", (event) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        this.sendError(socket, "invalid-message", "Message must be valid JSON");
+        return;
+      }
+      if (!isClientMessage(message)) {
+        this.sendError(socket, "invalid-message", "Unrecognized lobby message");
+        return;
+      }
+      if (message.token !== token) {
+        this.sendError(socket, "token-mismatch", "Message token does not match this connection");
+        return;
+      }
+      this.dispatch(socket, token, message);
+    });
+
+    socket.addEventListener("close", () => {
+      this.sessions.delete(socket);
+      // Another tab with the same token may still be connected.
+      if (Array.from(this.sessions.values()).some((value) => value === token)) return;
+      this.dispatch(null, token, { type: "disconnect", token });
+    });
+  }
+
+  private dispatch(origin: WebSocket | null, token: SeatToken, action: LobbyAction): void {
+    if (!this.lobby) return;
+    const result = reduceLobby(this.lobby, action, { ttlMs: this.ttlMs });
+    this.applyResult(result, origin, action);
+  }
+
+  private applyResult(result: ReduceResult, origin: WebSocket | null, action: LobbyAction): void {
+    if (result.changed) {
+      this.lobby = result.lobby;
+      void this.persist(result.lobby).then(() => this.broadcast());
+    }
+
+    for (const error of result.errors) {
+      if (error.token === null) {
+        for (const socket of this.sessions.keys()) this.sendError(socket, error.code, error.message);
+        continue;
+      }
+      const recipients = Array.from(this.sessions.entries())
+        .filter(([, sessionToken]) => sessionToken === error.token)
+        .map(([socket]) => socket);
+      for (const socket of recipients) this.sendError(socket, error.code, error.message);
+      if (recipients.length === 0 && origin) this.sendError(origin, error.code, error.message);
+    }
+
+    if (result.changed && action.type === "leave") {
+      for (const [socket, sessionToken] of this.sessions) {
+        if (sessionToken === action.token) socket.close(1000, "Left lobby");
+      }
+    }
+  }
+
+  private async persist(lobby: Lobby): Promise<void> {
+    await this.state.storage.put("lobby", lobby);
+    await this.state.storage.setAlarm(lobby.expiresAt);
+  }
+
+  private broadcast(): void {
+    if (!this.lobby) return;
+    for (const [socket, token] of this.sessions) {
+      if (socket.readyState !== 1) continue;
+      try {
+        this.send(socket, { type: "lobby", lobby: publicView(this.lobby, token) });
+      } catch {
+        // The close listener will clean up dead sockets.
+      }
+    }
+  }
+
+  private send(socket: WebSocket, message: ServerMessage): void {
+    socket.send(JSON.stringify(message));
+  }
+
+  private sendError(socket: WebSocket, code: LobbyErrorCode, message: string): void {
+    if (socket.readyState !== 1) return;
+    this.send(socket, { type: "error", code, message });
+  }
+
+  /** Deletes idle lobbies and notifies anyone still connected. */
+  async alarm(): Promise<void> {
+    for (const socket of this.sessions.keys()) {
+      this.sendError(socket, "lobby-expired", "This lobby has expired");
+      try {
+        socket.close(1000, "Lobby expired");
+      } catch {
+        // Already closing.
+      }
+    }
+    this.sessions.clear();
+    await this.state.storage.deleteAll();
+    this.lobby = null;
+  }
+}

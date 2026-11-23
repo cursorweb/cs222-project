@@ -1,0 +1,404 @@
+import {
+  CHINESE_PLAYER_COUNTS,
+  applyGameMove,
+  createGameWithOptions,
+  getChineseCheckersPlayers,
+  type AnyPlayerColor,
+  type ChinesePlayerColor,
+  type ChinesePlayerCount,
+  type GameState,
+  type GameType,
+  type PlayerColor,
+} from "@arcade/games";
+import type { Lobby, Seat, SeatToken } from "./model.js";
+import type { LobbyAction, LobbyErrorCode, LobbyView, ReduceResult } from "./protocol.js";
+
+export const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface CreateLobbyOptions {
+  code: string;
+  game: GameType;
+  playerCount?: ChinesePlayerCount;
+  token: SeatToken;
+  name?: string;
+  now?: number;
+  ttlMs?: number;
+}
+
+export interface ReduceOptions {
+  now?: number;
+  ttlMs?: number;
+}
+
+function colorsFor(game: GameType, playerCount?: ChinesePlayerCount): AnyPlayerColor[] {
+  if (game === "western-checkers") return ["light", "dark"];
+  return getChineseCheckersPlayers(playerCount ?? 2).map((setup) => setup.color);
+}
+
+export function createLobby(options: CreateLobbyOptions): Lobby {
+  if (options.playerCount !== undefined && !CHINESE_PLAYER_COUNTS.includes(options.playerCount)) {
+    throw new Error(`Unsupported Chinese Checkers player count: ${options.playerCount}`);
+  }
+
+  const now = options.now ?? Date.now();
+  const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  const playerCount = options.game === "chinese-checkers" ? options.playerCount ?? 2 : undefined;
+  const seats: Seat[] = colorsFor(options.game, playerCount).map((color, id) => ({
+    id,
+    color,
+    kind: "human",
+    token: id === 0 ? options.token : undefined,
+    connected: false,
+    name: id === 0 ? options.name : undefined,
+  }));
+
+  return {
+    code: options.code,
+    game: options.game,
+    playerCount,
+    hostSeatId: 0,
+    seats,
+    status: "waiting",
+    state: null,
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+    expiresAt: now + ttlMs,
+  };
+}
+
+function isOccupied(seat: Seat): boolean {
+  return seat.kind === "bot" || seat.token !== undefined;
+}
+
+function isConnectedHuman(seat: Seat): boolean {
+  return seat.kind === "human" && seat.token !== undefined && seat.connected;
+}
+
+function nextColor(state: GameState, color: AnyPlayerColor): AnyPlayerColor {
+  if (state.type === "western-checkers") return color === "light" ? "dark" : "light";
+  const index = state.players.indexOf(color as ChinesePlayerColor);
+  return state.players[(index + 1) % state.players.length] ?? state.players[0];
+}
+
+function withTurn(state: GameState, turn: AnyPlayerColor): GameState {
+  if (state.turn === turn) return state;
+  if (state.type === "western-checkers") return { ...state, turn: turn as PlayerColor };
+  return { ...state, turn: turn as ChinesePlayerColor };
+}
+
+/** Advances the turn past seats nobody occupies, so early starts with vacant seats work. */
+export function normalizeTurn(state: GameState, seats: readonly Seat[]): GameState {
+  if (state.winner) return state;
+  let turn = state.turn;
+  for (let attempt = 0; attempt < seats.length; attempt += 1) {
+    const seat = seats.find((candidate) => candidate.color === turn);
+    if (!seat || isOccupied(seat)) return withTurn(state, turn);
+    turn = nextColor(state, turn);
+  }
+  return withTurn(state, turn);
+}
+
+/** A vacant player can never be declared the winner; the game simply continues. */
+function clearVacantWinner(state: GameState, seats: readonly Seat[]): GameState {
+  if (!state.winner) return state;
+  const seat = seats.find((candidate) => candidate.color === state.winner);
+  return !seat || isOccupied(seat) ? state : { ...state, winner: undefined };
+}
+
+function cloneState(state: GameState): GameState {
+  if (state.type === "western-checkers") {
+    return {
+      ...state,
+      board: state.board.map((row) => [...row]),
+      continuation: state.continuation ? { ...state.continuation } : undefined,
+    };
+  }
+  return { ...state, board: [...state.board], players: [...state.players] };
+}
+
+function cloneLobby(lobby: Lobby): Lobby {
+  return {
+    ...lobby,
+    seats: lobby.seats.map((seat) => ({
+      ...seat,
+      bot: seat.bot ? { ...seat.bot } : undefined,
+    })),
+    state: lobby.state ? cloneState(lobby.state) : null,
+  };
+}
+
+function touch(lobby: Lobby, now: number, ttlMs: number): Lobby {
+  return { ...lobby, updatedAt: now, expiresAt: now + ttlMs };
+}
+
+function accept(lobby: Lobby): ReduceResult {
+  return { lobby, errors: [], changed: true };
+}
+
+function unchanged(lobby: Lobby): ReduceResult {
+  return { lobby, errors: [], changed: false };
+}
+
+function reject(
+  lobby: Lobby,
+  code: LobbyErrorCode,
+  message: string,
+  token?: SeatToken,
+): ReduceResult {
+  return { lobby, errors: [{ token: token ?? null, code, message }], changed: false };
+}
+
+function seatForToken(lobby: Lobby, token: SeatToken): Seat | undefined {
+  return lobby.seats.find((seat) => seat.kind === "human" && seat.token === token);
+}
+
+function requireHost(lobby: Lobby, token: SeatToken): Seat | ReduceResult {
+  const seat = seatForToken(lobby, token);
+  if (!seat || !seat.connected) {
+    return reject(lobby, "not-in-lobby", "You are not seated in this lobby", token);
+  }
+  if (seat.id !== lobby.hostSeatId) {
+    return reject(lobby, "not-host", "Only the host can do that", token);
+  }
+  return seat;
+}
+
+function isReduceResult(value: Seat | ReduceResult): value is ReduceResult {
+  return "errors" in value;
+}
+
+function handleJoin(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "join" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const existing = seatForToken(lobby, action.token);
+  const next = cloneLobby(lobby);
+
+  if (existing) {
+    const target = next.seats.find((seat) => seat.id === existing.id);
+    if (!target) return unchanged(lobby);
+    const changed = !target.connected || (action.name !== undefined && target.name !== action.name);
+    target.connected = true;
+    if (action.name !== undefined) target.name = action.name;
+    return changed ? accept(touch(next, now, ttlMs)) : unchanged(lobby);
+  }
+
+  const openSeat = next.seats.find((seat) => seat.kind === "human" && seat.token === undefined);
+  if (!openSeat) return reject(lobby, "lobby-full", "This lobby has no open seats", action.token);
+  openSeat.token = action.token;
+  openSeat.connected = true;
+  if (action.name !== undefined) openSeat.name = action.name;
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleDisconnect(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "disconnect" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const seat = seatForToken(lobby, action.token);
+  if (!seat) return reject(lobby, "not-in-lobby", "Unknown seat", action.token);
+  const next = cloneLobby(lobby);
+  const target = next.seats.find((candidate) => candidate.id === seat.id);
+  if (!target || !target.connected) return unchanged(lobby);
+
+  target.connected = false;
+  if (target.id === next.hostSeatId) {
+    const replacement = next.seats.find(isConnectedHuman);
+    if (replacement) next.hostSeatId = replacement.id;
+  }
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleLeave(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "leave" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const seat = seatForToken(lobby, action.token);
+  if (!seat) return reject(lobby, "not-in-lobby", "You are not seated in this lobby", action.token);
+  const next = cloneLobby(lobby);
+  const target = next.seats.find((candidate) => candidate.id === seat.id);
+  if (!target) return unchanged(lobby);
+
+  target.token = undefined;
+  target.connected = false;
+  target.name = undefined;
+  if (target.id === next.hostSeatId) {
+    next.hostSeatId = next.seats.find(isConnectedHuman)?.id ?? next.seats[0]?.id ?? 0;
+  }
+  if (next.state && !next.state.winner) next.state = normalizeTurn(next.state, next.seats);
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleClaimHost(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "claim-host" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const seat = seatForToken(lobby, action.token);
+  if (!seat || !seat.connected) {
+    return reject(lobby, "not-in-lobby", "You must be connected to claim host", action.token);
+  }
+  if (seat.id === lobby.hostSeatId) return unchanged(lobby);
+  const host = lobby.seats.find((candidate) => candidate.id === lobby.hostSeatId);
+  if (host && isConnectedHuman(host)) {
+    return reject(lobby, "host-connected", "The host is still connected", action.token);
+  }
+
+  const next = cloneLobby(lobby);
+  next.hostSeatId = seat.id;
+  return accept(touch(next, now, ttlMs));
+}
+
+function startGame(lobby: Lobby, now: number, ttlMs: number): ReduceResult {
+  if (lobby.status !== "waiting") {
+    return reject(lobby, "game-already-started", "This game has already started");
+  }
+  if (lobby.seats.filter(isOccupied).length < 2) {
+    return reject(lobby, "not-enough-players", "At least two seats must be filled before starting");
+  }
+
+  const next = cloneLobby(lobby);
+  const state = createGameWithOptions(lobby.game, lobby.playerCount);
+  next.state = normalizeTurn(state, next.seats);
+  next.status = "playing";
+  next.version += 1;
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleStart(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "start" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const host = requireHost(lobby, action.token);
+  if (isReduceResult(host)) return host;
+  return startGame(lobby, now, ttlMs);
+}
+
+function handleRestart(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "restart" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const host = requireHost(lobby, action.token);
+  if (isReduceResult(host)) return host;
+  if (lobby.status === "waiting") {
+    return reject(lobby, "game-not-started", "Start the game before restarting it");
+  }
+
+  const next = cloneLobby(lobby);
+  const state = createGameWithOptions(lobby.game, lobby.playerCount);
+  next.state = normalizeTurn(state, next.seats);
+  next.status = "playing";
+  next.version += 1;
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleMove(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "move" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  if (lobby.status !== "playing" || !lobby.state) {
+    return reject(lobby, "game-not-started", "The game has not started", action.token);
+  }
+  const seat = seatForToken(lobby, action.token);
+  if (!seat || !seat.connected) {
+    return reject(lobby, "not-in-lobby", "You are not connected to this lobby", action.token);
+  }
+  if (action.expectedVersion !== lobby.version) {
+    return reject(lobby, "stale-state", "The game has changed since your last update", action.token);
+  }
+  if (lobby.state.turn !== seat.color) {
+    return reject(lobby, "not-your-turn", "It is not your turn", action.token);
+  }
+
+  let nextState: GameState;
+  try {
+    nextState = applyGameMove(lobby.state, action.move);
+  } catch (error) {
+    return reject(
+      lobby,
+      "illegal-move",
+      error instanceof Error ? error.message : "Illegal move",
+      action.token,
+    );
+  }
+
+  const next = cloneLobby(lobby);
+  nextState = clearVacantWinner(nextState, next.seats);
+  if (!nextState.winner) nextState = normalizeTurn(nextState, next.seats);
+  next.state = nextState;
+  next.status = nextState.winner ? "finished" : "playing";
+  next.version += 1;
+  return accept(touch(next, now, ttlMs));
+}
+
+function handleAddBot(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "add-bot" }>,
+): ReduceResult {
+  const host = requireHost(lobby, action.token);
+  if (isReduceResult(host)) return host;
+  return reject(lobby, "unsupported", "Bot seats are not supported yet", action.token);
+}
+
+export function reduceLobby(lobby: Lobby, action: LobbyAction, options: ReduceOptions = {}): ReduceResult {
+  const now = options.now ?? Date.now();
+  const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  switch (action.type) {
+    case "join":
+      return handleJoin(lobby, action, now, ttlMs);
+    case "disconnect":
+      return handleDisconnect(lobby, action, now, ttlMs);
+    case "leave":
+      return handleLeave(lobby, action, now, ttlMs);
+    case "claim-host":
+      return handleClaimHost(lobby, action, now, ttlMs);
+    case "start":
+      return handleStart(lobby, action, now, ttlMs);
+    case "restart":
+      return handleRestart(lobby, action, now, ttlMs);
+    case "move":
+      return handleMove(lobby, action, now, ttlMs);
+    case "add-bot":
+      return handleAddBot(lobby, action);
+    default:
+      return reject(lobby, "invalid-message", "Unknown lobby message");
+  }
+}
+
+/** Strips tokens and marks the recipient's own seat before sending over the wire. */
+export function publicView(lobby: Lobby, token?: SeatToken | null): LobbyView {
+  return {
+    code: lobby.code,
+    game: lobby.game,
+    playerCount: lobby.playerCount,
+    status: lobby.status,
+    hostSeatId: lobby.hostSeatId,
+    seats: lobby.seats.map((seat) => ({
+      id: seat.id,
+      color: seat.color,
+      kind: seat.kind,
+      occupied: isOccupied(seat),
+      connected: seat.connected,
+      isHost: seat.id === lobby.hostSeatId,
+      isYou: Boolean(token) && seat.token === token,
+      name: seat.name,
+    })),
+    state: lobby.state ? cloneState(lobby.state) : null,
+    version: lobby.version,
+    expiresAt: lobby.expiresAt,
+  };
+}

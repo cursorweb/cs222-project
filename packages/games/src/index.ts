@@ -1,4 +1,11 @@
-import { createChineseCheckersGame, type ChineseCheckersState } from "./chinese.js";
+import {
+  applyChineseCheckersMove,
+  createChineseCheckersGame,
+  getChineseCheckersLegalMoves,
+  type ChineseCheckersMove,
+  type ChineseCheckersState,
+  type ChinesePlayerColor,
+} from "./chinese.js";
 
 export * from "./chinese.js";
 
@@ -176,4 +183,41 @@ export function createGame(type: string): WesternCheckersState | ChineseCheckers
   if (type === "western-checkers" || type === "western") return createWesternCheckersGame();
   if (type === "chinese-checkers" || type === "chinese") return createChineseCheckersGame();
   throw new Error(`Unknown game type: ${type}`);
+}
+
+/** Any color that can appear in either game, including the four extra Chinese Checkers colors. */
+export type AnyPlayerColor = PlayerColor | ChinesePlayerColor;
+export type GameState = WesternCheckersState | ChineseCheckersState;
+export type GameMove = CheckersMove | ChineseCheckersMove;
+
+/** Creates a fresh state for a game type, honoring the player count for Chinese Checkers. */
+export function createGameWithOptions(
+  type: GameType,
+  playerCount?: import("./chinese.js").ChinesePlayerCount,
+): GameState {
+  if (type === "western-checkers") return createWesternCheckersGame();
+  return createChineseCheckersGame(playerCount ?? 2);
+}
+
+export function getGameLegalMoves(state: WesternCheckersState, from?: Position): CheckersMove[];
+export function getGameLegalMoves(state: ChineseCheckersState, from?: number): ChineseCheckersMove[];
+export function getGameLegalMoves(state: GameState, from?: Position | number): GameMove[];
+export function getGameLegalMoves(state: GameState, from?: Position | number): GameMove[] {
+  if (state.type === "western-checkers") {
+    return getLegalMoves(state, typeof from === "number" ? undefined : from);
+  }
+  return getChineseCheckersLegalMoves(state, typeof from === "number" ? from : undefined);
+}
+
+/** Generic move dispatcher used by the multiplayer server and the client's shared UI path. */
+export function applyGameMove(state: WesternCheckersState, move: CheckersMove): WesternCheckersState;
+export function applyGameMove(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCheckersState;
+export function applyGameMove(state: GameState, move: GameMove): GameState;
+export function applyGameMove(state: GameState, move: GameMove): GameState {
+  if (state.type === "western-checkers") {
+    if (typeof move.to === "number") throw new Error("Move does not match game type");
+    return applyCheckersMove(state, move as CheckersMove);
+  }
+  if (typeof move.to !== "number") throw new Error("Move does not match game type");
+  return applyChineseCheckersMove(state, move as ChineseCheckersMove);
 }

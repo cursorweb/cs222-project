@@ -7,13 +7,17 @@
         "packages/*"
     ],
     "scripts": {
-        "predev": "npm run build --workspace @arcade/games",
+        "build:packages": "npm run build --workspace @arcade/games && npm run build --workspace @arcade/multiplayer",
+        "predev": "npm run build:packages",
         "dev": "npm run dev --workspace @arcade/web",
+        "predev:worker": "npm run build:packages",
         "dev:worker": "npm run dev --workspace @arcade/realtime",
-        "build": "npm run build --workspace @arcade/games && npm run build --workspace @arcade/web",
-        "typecheck": "npm run build --workspace @arcade/games && npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/realtime",
+        "build": "npm run build:packages && npm run build --workspace @arcade/web",
+        "pretest": "npm run build:packages",
         "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-        "coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage"
+        "precoverage": "npm run build:packages",
+        "coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
+        "typecheck": "npm run build:packages && npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/multiplayer && npm run typecheck --workspace @arcade/realtime"
     },
     "jest": {
         "testEnvironment": "node",

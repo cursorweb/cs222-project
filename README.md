@@ -5,8 +5,9 @@ Small TypeScript starter for Arcade.io, beginning with Western Checkers and Chin
 ## Structure
 
 - `apps/web` — React + Vite client
-- `apps/realtime` — Cloudflare Worker and Durable Object entrypoint
-- `packages/games` — shared TypeScript game identifiers and starter models
+- `apps/realtime` — Cloudflare Worker and Durable Object lobby server
+- `packages/games` — shared TypeScript game state and rules
+- `packages/multiplayer` — shared lobby protocol, seat models, and the pure lobby reducer
 
 ## Getting started
 
@@ -17,7 +18,22 @@ npm install
 npm run dev
 ```
 
-The Worker can be run separately with `npm run dev:worker`. Its Socket.IO server integration is intentionally a next step: Cloudflare Durable Objects expose WebSockets, while Socket.IO requires a Socket.IO protocol server. The community `socket.io-serverless` adapter is listed as the intended integration point; it currently supports WebSocket transport only. See its [limitations](https://github.com/jokester/socket.io-serverless#limitations).
+Local play works without the server. To run the realtime backend separately:
+
+```sh
+npm run dev:worker     # http://127.0.0.1:8787
+npm run smoke --workspace @arcade/realtime   # with the worker running
+```
+
+The smoke script uses Node's global `WebSocket`, so it needs Node 22 or newer.
+
+The Worker currently exposes:
+
+- `POST /lobbies` with `{ "game": "western-checkers" | "chinese-checkers", "playerCount"?: 2|3|4|6 }` → `{ code, token, lobby }`
+- `GET /lobbies/:code` → public lobby snapshot
+- `GET /ws?lobby=CODE&token=TOKEN` → WebSocket connection for that lobby
+
+Clients send `join`, `move`, `start`, `restart`, `leave`, and `claim-host` messages. The Durable Object owns the authoritative game state, validates each move with `packages/games`, and broadcasts the resulting state. Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) and are deleted via a Durable Object alarm. The React client is not yet wired to these endpoints; it still plays locally.
 
 ## Game status
 
