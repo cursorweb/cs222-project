@@ -7,7 +7,18 @@ compatibility_flags = ["nodejs_compat"]
 LOBBY_TTL_HOURS = "24"
 
 [durable_objects]
-bindings = [ { name = "LOBBY", class_name = "LobbyActor" } ]
+bindings = [{ name = "LOBBY", class_name = "LobbyActor" }]
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
 
 [[migrations]]
 tag = "v1"
@@ -16,4 +27,7 @@ new_sqlite_classes = ["EngineActor", "SocketActor"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["LobbyActor"]
-deleted_classes = ["EngineActor", "SocketActor"]   # keep the existing deleted_classes line
+deleted_classes = [
+    "EngineActor",
+    "SocketActor",
+] # keep the existing deleted_classes line
