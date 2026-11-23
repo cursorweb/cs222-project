@@ -53,6 +53,19 @@
       opacity: 1;
     }
   }
+
+  /* Gentle "your turn" breathing on the current player's pieces and card. */
+  --animate-turn-pulse: turn-pulse 2.2s ease-in-out infinite;
+
+  @keyframes turn-pulse {
+    0%,
+    100% {
+      opacity: 0.72;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
 }
 
 :root {

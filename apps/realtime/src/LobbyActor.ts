@@ -13,6 +13,7 @@ import {
   type SeatToken,
   type ServerMessage,
 } from "@arcade/multiplayer";
+import { log, shortToken } from "./log.js";
 
 export interface Env {
   LOBBY: DurableObjectNamespace;
@@ -30,6 +31,8 @@ interface InitRequest extends CreateLobbyRequest {
 /** One Durable Object per invite code. Owns the authoritative state and all sockets. */
 export class LobbyActor implements DurableObject {
   private lobby: Lobby | null = null;
+  /** Kept separately so logs still show the lobby after an expiry clears `lobby`. */
+  private code = "?";
   private loaded = false;
   private readonly sessions = new Map<WebSocket, SeatToken>();
 
@@ -44,6 +47,7 @@ export class LobbyActor implements DurableObject {
     if (this.loaded) return;
     await this.state.blockConcurrencyWhile(async () => {
       this.lobby = (await this.state.storage.get<Lobby>("lobby")) ?? null;
+      if (this.lobby) this.code = this.lobby.code;
       this.loaded = true;
     });
   }
@@ -84,6 +88,7 @@ export class LobbyActor implements DurableObject {
     });
     await this.persist(lobby);
     this.lobby = lobby;
+    this.code = lobby.code;
     return Response.json(publicView(lobby, body.token));
   }
 
@@ -93,9 +98,15 @@ export class LobbyActor implements DurableObject {
   }
 
   private upgrade(request: Request, url: URL): Response {
-    if (!this.lobby) return new Response("Lobby not found", { status: 404 });
+    if (!this.lobby) {
+      log("warn", this.code, "reject-connect", { reason: "lobby-not-found" });
+      return new Response("Lobby not found", { status: 404 });
+    }
     const token = url.searchParams.get("token");
-    if (!token) return new Response("Missing token", { status: 400 });
+    if (!token) {
+      log("warn", this.code, "reject-connect", { reason: "missing-token" });
+      return new Response("Missing token", { status: 400 });
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
@@ -110,6 +121,16 @@ export class LobbyActor implements DurableObject {
     socket.accept();
     this.sessions.set(socket, token);
     this.dispatch(null, token, { type: "join", token });
+    // A reconnect or a duplicate tab can join a token that is already connected.
+    // That join is a no-op, so without this the socket would never see a snapshot.
+    this.sendSnapshot(socket, token);
+
+    const seat = this.lobby?.seats.find((entry) => entry.kind === "human" && entry.token === token);
+    log("info", this.code, "connect", {
+      token: shortToken(token),
+      seat: seat?.color ?? "none",
+      sockets: this.sessions.size,
+    });
 
     socket.addEventListener("message", (event) => {
       let message: unknown;
@@ -132,6 +153,10 @@ export class LobbyActor implements DurableObject {
 
     socket.addEventListener("close", () => {
       this.sessions.delete(socket);
+      log("info", this.code, "disconnect", {
+        token: shortToken(token),
+        sockets: this.sessions.size,
+      });
       // Another tab with the same token may still be connected.
       if (Array.from(this.sessions.values()).some((value) => value === token)) return;
       this.dispatch(null, token, { type: "disconnect", token });
@@ -147,10 +172,20 @@ export class LobbyActor implements DurableObject {
   private applyResult(result: ReduceResult, origin: WebSocket | null, action: LobbyAction): void {
     if (result.changed) {
       this.lobby = result.lobby;
-      void this.persist(result.lobby).then(() => this.broadcast());
+      void this.persist(result.lobby)
+        .then(() => this.broadcast())
+        .catch((cause) => log("error", this.code, "persist-failed", {
+          message: cause instanceof Error ? cause.message : String(cause),
+        }));
     }
 
     for (const error of result.errors) {
+      log("warn", this.code, "reject", {
+        action: action.type,
+        token: error.token ? shortToken(error.token) : "system",
+        code: error.code,
+        message: error.message,
+      });
       if (error.token === null) {
         for (const socket of this.sessions.keys()) this.sendError(socket, error.code, error.message);
         continue;
@@ -174,16 +209,17 @@ export class LobbyActor implements DurableObject {
     await this.state.storage.setAlarm(lobby.expiresAt);
   }
 
-  private broadcast(): void {
-    if (!this.lobby) return;
-    for (const [socket, token] of this.sessions) {
-      if (socket.readyState !== 1) continue;
-      try {
-        this.send(socket, { type: "lobby", lobby: publicView(this.lobby, token) });
-      } catch {
-        // The close listener will clean up dead sockets.
-      }
+  private sendSnapshot(socket: WebSocket, token: SeatToken): void {
+    if (!this.lobby || socket.readyState !== 1) return;
+    try {
+      this.send(socket, { type: "lobby", lobby: publicView(this.lobby, token) });
+    } catch {
+      // The close listener will clean up dead sockets.
     }
+  }
+
+  private broadcast(): void {
+    for (const [socket, token] of this.sessions) this.sendSnapshot(socket, token);
   }
 
   private send(socket: WebSocket, message: ServerMessage): void {
@@ -197,6 +233,7 @@ export class LobbyActor implements DurableObject {
 
   /** Deletes idle lobbies and notifies anyone still connected. */
   async alarm(): Promise<void> {
+    log("info", this.code, "expire", { sockets: this.sessions.size });
     for (const socket of this.sessions.keys()) {
       this.sendError(socket, "lobby-expired", "This lobby has expired");
       try {

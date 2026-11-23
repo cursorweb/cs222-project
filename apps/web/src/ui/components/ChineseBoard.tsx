@@ -46,7 +46,7 @@ export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardPr
 
   return (
     <svg
-      className="block h-auto w-full overflow-visible [filter:var(--board-filter)]"
+      className="block h-auto w-full overflow-visible filter-(--board-filter)"
       viewBox={CHINESE_VIEW_BOX}
       role="grid"
       aria-label="Chinese checkers board"
@@ -128,7 +128,7 @@ export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardPr
             )}
             {piece && (
               <circle
-                className={`stroke-[0.035] transition-[filter] duration-150 ease-out group-hover/hole:brightness-[1.15] motion-reduce:transition-none ${MARBLE_STYLES[piece]}`}
+                className={`stroke-[0.035] transition-[filter] duration-150 ease-out group-hover/hole:brightness-[1.15] motion-reduce:transition-none ${MARBLE_STYLES[piece]}${!game.winner && piece === game.turn ? " animate-turn-pulse motion-reduce:animate-none" : ""}`}
                 cx={point.x}
                 cy={point.y}
                 r={0.4}

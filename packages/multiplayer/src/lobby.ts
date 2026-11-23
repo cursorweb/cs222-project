@@ -153,6 +153,10 @@ function seatForToken(lobby: Lobby, token: SeatToken): Seat | undefined {
   return lobby.seats.find((seat) => seat.kind === "human" && seat.token === token);
 }
 
+function seatById(lobby: Lobby, seatId: number): Seat | undefined {
+  return lobby.seats.find((seat) => seat.id === seatId);
+}
+
 function requireHost(lobby: Lobby, token: SeatToken): Seat | ReduceResult {
   const seat = seatForToken(lobby, token);
   if (!seat || !seat.connected) {
@@ -178,6 +182,30 @@ function handleJoin(
   const next = cloneLobby(lobby);
 
   if (existing) {
+    // Choosing a different vacant seat moves the player before the game starts.
+    if (action.seatId !== undefined && action.seatId !== existing.id) {
+      if (lobby.status !== "waiting") {
+        return reject(lobby, "seats-locked", "Seats are locked after the game starts", action.token);
+      }
+      const target = seatById(next, action.seatId);
+      if (!target || target.kind !== "human") {
+        return reject(lobby, "invalid-seat", "That seat does not exist", action.token);
+      }
+      if (target.token !== undefined) {
+        return reject(lobby, "seat-taken", "That seat is already taken", action.token);
+      }
+      const previous = next.seats.find((seat) => seat.id === existing.id);
+      if (!previous) return unchanged(lobby);
+      previous.token = undefined;
+      previous.connected = false;
+      previous.name = undefined;
+      target.token = action.token;
+      target.connected = true;
+      if (action.name !== undefined) target.name = action.name;
+      if (next.hostSeatId === previous.id) next.hostSeatId = target.id;
+      return accept(touch(next, now, ttlMs));
+    }
+
     const target = next.seats.find((seat) => seat.id === existing.id);
     if (!target) return unchanged(lobby);
     const changed = !target.connected || (action.name !== undefined && target.name !== action.name);
@@ -186,8 +214,19 @@ function handleJoin(
     return changed ? accept(touch(next, now, ttlMs)) : unchanged(lobby);
   }
 
-  const openSeat = next.seats.find((seat) => seat.kind === "human" && seat.token === undefined);
-  if (!openSeat) return reject(lobby, "lobby-full", "This lobby has no open seats", action.token);
+  let openSeat: Seat | undefined;
+  if (action.seatId === undefined) {
+    openSeat = next.seats.find((seat) => seat.kind === "human" && seat.token === undefined);
+    if (!openSeat) return reject(lobby, "lobby-full", "This lobby has no open seats", action.token);
+  } else {
+    openSeat = seatById(next, action.seatId);
+    if (!openSeat || openSeat.kind !== "human") {
+      return reject(lobby, "invalid-seat", "That seat does not exist", action.token);
+    }
+    if (openSeat.token !== undefined) {
+      return reject(lobby, "seat-taken", "That seat is already taken", action.token);
+    }
+  }
   openSeat.token = action.token;
   openSeat.connected = true;
   if (action.name !== undefined) openSeat.name = action.name;
@@ -254,6 +293,47 @@ function handleClaimHost(
 
   const next = cloneLobby(lobby);
   next.hostSeatId = seat.id;
+  return accept(touch(next, now, ttlMs));
+}
+
+/** Host-only seat-count change while waiting. Colors are a stable prefix, so changing the
+ * count only appends or removes trailing vacant seats — occupied seats are never dropped. */
+function handleSetPlayerCount(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "set-player-count" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const host = requireHost(lobby, action.token);
+  if (isReduceResult(host)) return host;
+  if (lobby.game !== "chinese-checkers") {
+    return reject(lobby, "unsupported", "Player count only applies to Chinese Checkers", action.token);
+  }
+  if (lobby.status !== "waiting") {
+    return reject(lobby, "seats-locked", "Player count is locked after the game starts", action.token);
+  }
+  if (!CHINESE_PLAYER_COUNTS.includes(action.playerCount)) {
+    return reject(lobby, "invalid-player-count", "Unsupported player count", action.token);
+  }
+
+  const wantedColors = getChineseCheckersPlayers(action.playerCount).map((setup) => setup.color);
+  const removed = lobby.seats.filter((seat) => !wantedColors.some((color) => color === seat.color));
+  if (removed.some(isOccupied)) {
+    return reject(lobby, "occupied-seat", "An occupied seat would be removed", action.token);
+  }
+
+  const next = cloneLobby(lobby);
+  const previousSeats = next.seats;
+  next.seats = wantedColors.map((color, id) => {
+    const existing = previousSeats.find((seat) => seat.color === color);
+    return existing
+      ? { ...existing, id }
+      : { id, color, kind: "human" as const, token: undefined, connected: false };
+  });
+  if (!next.seats.some((seat) => seat.id === next.hostSeatId)) {
+    next.hostSeatId = next.seats.find(isConnectedHuman)?.id ?? next.seats[0]?.id ?? 0;
+  }
+  next.playerCount = action.playerCount;
   return accept(touch(next, now, ttlMs));
 }
 
@@ -366,6 +446,8 @@ export function reduceLobby(lobby: Lobby, action: LobbyAction, options: ReduceOp
       return handleLeave(lobby, action, now, ttlMs);
     case "claim-host":
       return handleClaimHost(lobby, action, now, ttlMs);
+    case "set-player-count":
+      return handleSetPlayerCount(lobby, action, now, ttlMs);
     case "start":
       return handleStart(lobby, action, now, ttlMs);
     case "restart":

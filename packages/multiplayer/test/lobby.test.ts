@@ -1,6 +1,7 @@
 import {
   getGameLegalMoves,
   type CheckersMove,
+  type ChineseCheckersState,
   type ChinesePlayerCount,
   type GameType,
   type WesternCheckersState,
@@ -105,6 +106,45 @@ describe("seats", () => {
     expect(lobby.seats[1].token).toBe("newcomer");
   });
 
+  test("a guest can leave mid-game and the vacant turn is skipped", () => {
+    let lobby = apply(makeLobby("chinese-checkers", 3), { type: "join", token: HOST });
+    lobby = apply(lobby, { type: "join", token: GUEST });
+    lobby = apply(lobby, { type: "join", token: "third" });
+    lobby = apply(lobby, { type: "start", token: HOST });
+    lobby = { ...lobby, state: { ...(lobby.state as ChineseCheckersState), turn: "dark" } };
+
+    const result = reduceLobby(lobby, { type: "leave", token: GUEST }, OPTIONS);
+    expect(result.changed).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.lobby.status).toBe("playing");
+    expect(result.lobby.hostSeatId).toBe(0);
+    expect(result.lobby.seats[1]).toMatchObject({ token: undefined, connected: false });
+    expect((result.lobby.state as ChineseCheckersState).turn).toBe("red");
+  });
+
+  test("a join can claim a specific vacant seat", () => {
+    let lobby = apply(makeLobby(), { type: "join", token: HOST });
+    lobby = apply(lobby, { type: "join", token: GUEST, seatId: 1 });
+    expect(lobby.seats[1]).toMatchObject({ token: GUEST, connected: true });
+
+    expectError(reduceLobby(lobby, { type: "join", token: "third", seatId: 1 }, OPTIONS), "seat-taken");
+    expectError(reduceLobby(lobby, { type: "join", token: "third", seatId: 9 }, OPTIONS), "invalid-seat");
+  });
+
+  test("a seated player can switch to another vacant seat while waiting", () => {
+    let lobby = apply(makeLobby("chinese-checkers", 3), { type: "join", token: HOST });
+    lobby = apply(lobby, { type: "join", token: GUEST, seatId: 2 });
+    lobby = apply(lobby, { type: "join", token: HOST, seatId: 1 });
+
+    expect(lobby.seats[0]).toMatchObject({ token: undefined, connected: false });
+    expect(lobby.seats[1]).toMatchObject({ token: HOST, connected: true });
+    expect(lobby.seats[2]).toMatchObject({ token: GUEST, connected: true });
+    expect(lobby.hostSeatId).toBe(1);
+
+    const started = apply(lobby, { type: "start", token: HOST });
+    expectError(reduceLobby(started, { type: "join", token: HOST, seatId: 0 }, OPTIONS), "seats-locked");
+  });
+
   test("public views never expose tokens and mark the recipient's seat", () => {
     const lobby = apply(makeLobby(), { type: "join", token: HOST });
     const view = publicView(lobby, GUEST);
@@ -148,6 +188,59 @@ describe("starting and restarting", () => {
     const lobby = readyLobby();
     expectError(reduceLobby(lobby, { type: "add-bot", token: GUEST, seatId: 1 }, OPTIONS), "not-host");
     expectError(reduceLobby(lobby, { type: "add-bot", token: HOST, seatId: 1 }, OPTIONS), "unsupported");
+  });
+});
+
+describe("changing player count while waiting", () => {
+  test("the host can grow a two-seat Chinese lobby to six and shrink it again", () => {
+    let lobby = apply(makeLobby("chinese-checkers", 2), { type: "join", token: HOST });
+    lobby = apply(lobby, { type: "join", token: GUEST, seatId: 1 });
+
+    lobby = apply(lobby, { type: "set-player-count", token: HOST, playerCount: 6 });
+    expect(lobby.playerCount).toBe(6);
+    expect(lobby.seats.map((seat) => seat.color)).toEqual([
+      "light", "dark", "red", "blue", "green", "yellow",
+    ]);
+    expect(lobby.seats[0].token).toBe(HOST);
+    expect(lobby.seats[1].token).toBe(GUEST);
+    expect(lobby.seats.slice(2).every((seat) => seat.token === undefined)).toBe(true);
+
+    lobby = apply(lobby, { type: "set-player-count", token: HOST, playerCount: 3 });
+    expect(lobby.playerCount).toBe(3);
+    expect(lobby.seats.map((seat) => seat.color)).toEqual(["light", "dark", "red"]);
+    expect(lobby.seats.map((seat) => seat.token)).toEqual([HOST, GUEST, undefined]);
+  });
+
+  test("occupied seats, non-hosts, invalid counts, and started games are rejected", () => {
+    let lobby = apply(makeLobby("chinese-checkers", 6), { type: "join", token: HOST });
+    lobby = apply(lobby, { type: "join", token: GUEST, seatId: 5 });
+
+    expectError(
+      reduceLobby(lobby, { type: "set-player-count", token: HOST, playerCount: 2 }, OPTIONS),
+      "occupied-seat",
+    );
+    expectError(
+      reduceLobby(lobby, { type: "set-player-count", token: GUEST, playerCount: 6 }, OPTIONS),
+      "not-host",
+    );
+    expectError(
+      reduceLobby(lobby, { type: "set-player-count", token: HOST, playerCount: 5 as ChinesePlayerCount }, OPTIONS),
+      "invalid-player-count",
+    );
+
+    const started = apply(lobby, { type: "start", token: HOST });
+    expectError(
+      reduceLobby(started, { type: "set-player-count", token: HOST, playerCount: 2 }, OPTIONS),
+      "seats-locked",
+    );
+  });
+
+  test("western checkers has a fixed seat count", () => {
+    const lobby = apply(makeLobby(), { type: "join", token: HOST });
+    expectError(
+      reduceLobby(lobby, { type: "set-player-count", token: HOST, playerCount: 6 }, OPTIONS),
+      "unsupported",
+    );
   });
 });
 
@@ -244,6 +337,10 @@ describe("normalizeTurn", () => {
 describe("isClientMessage", () => {
   test("accepts valid messages and rejects malformed ones", () => {
     expect(isClientMessage({ type: "join", token: "t" })).toBe(true);
+    expect(isClientMessage({ type: "join", token: "t", seatId: 2 })).toBe(true);
+    expect(isClientMessage({ type: "join", token: "t", seatId: 1.5 })).toBe(false);
+    expect(isClientMessage({ type: "set-player-count", token: "t", playerCount: 6 })).toBe(true);
+    expect(isClientMessage({ type: "set-player-count", token: "t", playerCount: 5 })).toBe(false);
     expect(isClientMessage({ type: "move", token: "t", expectedVersion: 1, move: { from: 0, to: 1, path: [1] } })).toBe(true);
     expect(isClientMessage({ type: "move", token: "t", expectedVersion: 1, move: { from: 0, to: 1 } })).toBe(true);
     expect(isClientMessage({ type: "start" })).toBe(false);

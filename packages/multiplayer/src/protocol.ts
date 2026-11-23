@@ -12,6 +12,11 @@ export type LobbyErrorCode =
   | "game-not-started"
   | "game-already-started"
   | "not-enough-players"
+  | "invalid-seat"
+  | "seat-taken"
+  | "seats-locked"
+  | "invalid-player-count"
+  | "occupied-seat"
   | "not-your-turn"
   | "stale-state"
   | "illegal-move"
@@ -64,12 +69,13 @@ export function isCreateLobbyRequest(value: unknown): value is CreateLobbyReques
 }
 
 export type ClientMessage =
-  | { type: "join"; token: SeatToken; name?: string }
+  | { type: "join"; token: SeatToken; name?: string; seatId?: number }
   | { type: "move"; token: SeatToken; move: GameMove; expectedVersion: number }
   | { type: "start"; token: SeatToken }
   | { type: "restart"; token: SeatToken }
   | { type: "leave"; token: SeatToken }
   | { type: "claim-host"; token: SeatToken }
+  | { type: "set-player-count"; token: SeatToken; playerCount: ChinesePlayerCount }
   | { type: "add-bot"; token: SeatToken; seatId: number; strategy?: string };
 
 /** Internal actions produced by the transport, not sent by clients. */
@@ -107,9 +113,11 @@ export function isClientMessage(value: unknown): value is ClientMessage {
   if (typeof value !== "object" || value === null) return false;
   const message = value as Record<string, unknown>;
   const validName = message.name === undefined || typeof message.name === "string";
+  const validSeatId = message.seatId === undefined
+    || (typeof message.seatId === "number" && Number.isInteger(message.seatId));
   switch (message.type) {
     case "join":
-      return typeof message.token === "string" && validName;
+      return typeof message.token === "string" && validName && validSeatId;
     case "move":
       return typeof message.token === "string"
         && typeof message.expectedVersion === "number"
@@ -120,6 +128,10 @@ export function isClientMessage(value: unknown): value is ClientMessage {
     case "leave":
     case "claim-host":
       return typeof message.token === "string";
+    case "set-player-count":
+      return typeof message.token === "string"
+        && typeof message.playerCount === "number"
+        && CHINESE_PLAYER_COUNTS.includes(message.playerCount as ChinesePlayerCount);
     case "add-bot":
       return typeof message.token === "string"
         && typeof message.seatId === "number"

@@ -9,15 +9,20 @@
     "scripts": {
         "build:packages": "npm run build --workspace @arcade/games && npm run build --workspace @arcade/multiplayer",
         "predev": "npm run build:packages",
-        "dev": "npm run dev --workspace @arcade/web",
+        "dev": "concurrently -k -n web,worker -c cyan,magenta \"npm run dev:web\" \"npm run start:worker\"",
+        "dev:web": "npm run dev --workspace @arcade/web",
+        "start:worker": "npm run dev --workspace @arcade/realtime",
         "predev:worker": "npm run build:packages",
-        "dev:worker": "npm run dev --workspace @arcade/realtime",
+        "dev:worker": "npm run start:worker",
         "build": "npm run build:packages && npm run build --workspace @arcade/web",
         "pretest": "npm run build:packages",
         "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
         "precoverage": "npm run build:packages",
         "coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
-        "typecheck": "npm run build:packages && npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/multiplayer && npm run typecheck --workspace @arcade/realtime"
+        "typecheck": "npm run build:packages && npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/multiplayer && npm run typecheck --workspace @arcade/realtime",
+        "deploy:worker": "npm run deploy --workspace @arcade/realtime",
+        "predeploy:web": "npm run build:packages && npm run build --workspace @arcade/web",
+        "deploy:web": "wrangler pages deploy apps/web/dist --project-name arcade-web --config apps/web/wrangler.toml"
     },
     "jest": {
         "testEnvironment": "node",
@@ -39,6 +44,7 @@
     "devDependencies": {
         "@types/jest": "^29.5.14",
         "@types/node": "^22.10.2",
+        "concurrently": "^9.1.2",
         "jest": "^29.7.0",
         "ts-jest": "^29.2.5",
         "typescript": "^5.7.2"

@@ -4,6 +4,7 @@ import {
   type LobbyView,
 } from "@arcade/multiplayer";
 import { LobbyActor, type Env } from "./LobbyActor.js";
+import { log, shortToken } from "./log.js";
 
 export { LobbyActor };
 export type { Env };
@@ -85,6 +86,11 @@ export default {
           if (response.status === 409) continue;
           if (!response.ok) return json({ error: await response.text() }, response.status, cors);
           const lobby = (await response.json()) as LobbyView;
+          log("info", code, "create", {
+            game: lobby.game,
+            seats: lobby.seats.length,
+            host: shortToken(token),
+          });
           return json({ code, token, lobby }, 201, cors);
         }
         return json({ error: "Could not allocate a lobby code" }, 503, cors);
@@ -105,6 +111,7 @@ export default {
         const code = url.searchParams.get("lobby");
         const token = url.searchParams.get("token");
         if (!code || !CODE_PATTERN.test(code) || !token) {
+          log("warn", code ?? "-", "reject-connect", { reason: "invalid-request" });
           return json({ error: "Missing lobby or token" }, 400, cors);
         }
 
