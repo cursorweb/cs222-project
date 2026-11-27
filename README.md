@@ -55,47 +55,74 @@ npm run smoke --workspace @arcade/realtime   # with the worker running
 
 ## Deployment
 
-Deployment is manual. There are two independent resources: a Worker (lobby authority) and a Pages site (the React client). `VITE_REALTIME_URL` is baked into the client at build time, so it must be correct *before* `vite build`.
+Deployment is manual. There are two independent resources:
 
-### Preview (use this for testing a branch)
+| Resource | Holds | Production name | Preview name |
+| --- | --- | --- | --- |
+| Cloudflare Worker + Durable Object | Lobby state, WebSocket sessions, move validation | `arcade-realtime` | `arcade-realtime-dev` |
+| Cloudflare Pages site | React client (`apps/web/dist`) | project `arcade-web` | same project, branch `preview` |
 
-The preview resources have separate names, so they cannot overwrite production: Worker `arcade-realtime-dev`, Pages deployment on branch `preview` at `https://preview.arcade-web.pages.dev`.
+`VITE_REALTIME_URL` is baked into the JavaScript at **build time**, so it must be set before `vite build`. The Worker serves `/lobbies` and `/ws`; `/api` is only a Vite dev-proxy prefix.
 
-1. Deploy the preview Worker and copy the URL it prints:
+Wrangler 4 is a root dev dependency. One-time login if needed: `npx wrangler login`. Free-plan Durable Objects must use SQLite — `apps/realtime/wrangler.toml` already uses `new_sqlite_classes`.
 
-   ```sh
+### One-time setup
+
+```powershell
+# Skip if the project already exists.
+npx wrangler pages project create arcade-web --production-branch main
+```
+
+Pages assigns a **global** `<project>.pages.dev` name. If that name is taken, Cloudflare appends a random suffix — this account got `arcade-web-1kh.pages.dev`, which cannot be renamed. Preview aliases hang off that: `https://preview.arcade-web-1kh.pages.dev`. The `coder100` subdomain belongs to `workers.dev`, so Worker URLs look like `https://arcade-realtime-dev.coder100.workers.dev`.
+
+### Preview (test a branch safely)
+
+The preview Worker and Pages branch use different names from production, so they cannot overwrite it.
+
+1. Deploy the preview Worker. It prints its URL — copy it:
+
+   ```powershell
    npm run deploy:preview:worker
    ```
 
-2. Paste that URL into `apps/web/.env.preview` (once):
+2. Paste that URL into `apps/web/.env.preview` (only needed once). For this account it is already:
 
    ```
-   VITE_REALTIME_URL=https://arcade-realtime-dev.<your-subdomain>.workers.dev
+   VITE_REALTIME_URL=https://arcade-realtime-dev.coder100.workers.dev
    ```
 
 3. Build against that URL and deploy the Pages preview:
 
-   ```sh
+   ```powershell
    npm run deploy:preview:web
    ```
 
-Or run both steps at once with `npm run deploy:preview` after filling in `.env.preview`.
+4. Open `https://preview.arcade-web-1kh.pages.dev`, click **Multiplayer → Create**, open the invite link in another browser/incognito window, and test moving and the guest's **Leave game** button.
 
-To delete the preview later: `npx wrangler pages deployment list --project-name arcade-web` then `npx wrangler pages deployment delete <id>`, and `npx wrangler delete arcade-realtime-dev`.
+After the first setup, redeploy both with one command:
+
+```powershell
+npm run deploy:preview
+```
+
+Logs: `npx wrangler tail arcade-realtime-dev`. To rebuild without deploying, use `npm run build:preview`.
+
+To delete the preview: `npx wrangler delete arcade-realtime-dev`, and `npx wrangler pages project delete arcade-web` — only while the project is still preview-only, since deleting the project removes *all* its deployments. The latest deployment of a branch cannot be deleted individually; older ones can via `npx wrangler pages deployment list --project-name arcade-web` and `npx wrangler pages deployment delete <id>`.
 
 ### Production
 
-```sh
-# Unix:
-export VITE_REALTIME_URL=https://arcade-realtime.<your-subdomain>.workers.dev
-# Windows PowerShell:
-$env:VITE_REALTIME_URL = "https://arcade-realtime.<your-subdomain>.workers.dev"
+Do this only when the branch is ready on `main`. Do **not** run the bare `deploy:worker` / `deploy:web` scripts while testing preview.
 
+```powershell
+# Windows PowerShell (same shell as the build):
+$env:VITE_REALTIME_URL = "https://arcade-realtime.coder100.workers.dev"
 npm run deploy:worker
 npm run deploy:web
 ```
 
-`npm run deploy:web` builds the client and deploys `apps/web/dist` to the `arcade-web` Cloudflare Pages project. Copy `.env.example` to `.env` for local overrides; leave the variable empty to keep using the Vite dev proxy.
+Unix equivalent: `export VITE_REALTIME_URL=https://arcade-realtime.coder100.workers.dev`.
+
+Production URLs: `https://arcade-realtime.coder100.workers.dev` and `https://arcade-web-1kh.pages.dev`. Running `npm run deploy:web` after setting the env var builds the client and deploys `apps/web/dist` to the `arcade-web` Pages project. For local overrides, copy `.env.example` to `.env`; leave the variable empty to keep using the Vite dev proxy.
 
 ## Game status
 
