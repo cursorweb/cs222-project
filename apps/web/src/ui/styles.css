@@ -45,10 +45,12 @@
   --animate-target-pulse: target-pulse 1.6s ease-in-out infinite;
 
   @keyframes target-pulse {
+
     0%,
     100% {
       opacity: 0.55;
     }
+
     50% {
       opacity: 1;
     }
@@ -62,9 +64,11 @@
       transform: scale(0.9);
       opacity: 0;
     }
+
     15% {
       opacity: 0.5;
     }
+
     100% {
       transform: scale(1.85);
       opacity: 0;
@@ -131,11 +135,12 @@
   --hole-stroke: #3a252b;
   --hole-hover-stroke: #7f303b;
   --board-filter:
-    drop-shadow(0 34px 46px rgba(0, 0, 0, 0.65))
-    drop-shadow(0 0 34px rgba(180, 12, 36, 0.12));
+    drop-shadow(0 34px 46px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 34px rgba(180, 12, 36, 0.12));
 
   --chinese-hole-highlight: #241619;
   --chinese-hole-shadow: #090607;
+  --chinese-hole-bg: #513c43;
+  --chinese-hole-center-bg: #3a2c31;
   --dark-marble-highlight: #8a3541;
   --dark-marble-middle: #2a0e13;
   --dark-marble-shadow: #080405;
@@ -168,8 +173,8 @@
   --player-active-border: rgba(200, 45, 69, 0.55);
   --player-active-shadow: inset 0 1px rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(200, 45, 69, 0.13), 0 18px 38px rgba(200, 45, 69, 0.16);
 
-  --board-frame-surface: linear-gradient(145deg, #f4deda 0%, #fffdfb 48%, #e8c8c8 100%);
-  --board-frame-shadow: inset 0 1px rgba(255, 255, 255, 0.95), 0 28px 58px rgba(83, 48, 54, 0.16), 0 0 50px rgba(200, 45, 69, 0.1);
+  --board-frame-surface: linear-gradient(145deg, #e8ccc8 0%, #f0e4e0 48%, #dcc0be 100%);
+  --board-frame-shadow: inset 0 1px rgba(255, 255, 255, 0.7), 0 28px 58px rgba(83, 48, 54, 0.16), 0 0 50px rgba(200, 45, 69, 0.1);
 
   --new-game-surface: linear-gradient(180deg, #fffefd, #eee5e1);
   --new-game-border: rgba(91, 56, 62, 0.17);
@@ -183,19 +188,20 @@
     radial-gradient(ellipse 44% 42% at 88% 88%, rgba(232, 188, 192, 0.4), transparent 72%),
     linear-gradient(180deg, #fffdfb 0%, #f8f5f2 48%, #f1ece8 100%);
 
-  --cell-light: linear-gradient(145deg, #fffdfa, #ebddd7);
-  --cell-light-hover: linear-gradient(145deg, #fff, #f0deda);
+  --cell-light: linear-gradient(145deg, #e8d6d0, #d4beb8);
+  --cell-light-hover: linear-gradient(145deg, #eee0db, #dccac4);
   --cell-dark: linear-gradient(145deg, #c85a6b, #983143);
   --cell-dark-hover: linear-gradient(145deg, #d66b7a, #a83e50);
 
   --hole-stroke: #b79696;
   --hole-hover-stroke: #943142;
   --board-filter:
-    drop-shadow(0 26px 38px rgba(83, 48, 54, 0.2))
-    drop-shadow(0 0 26px rgba(200, 45, 69, 0.1));
+    drop-shadow(0 26px 38px rgba(83, 48, 54, 0.2)) drop-shadow(0 0 26px rgba(200, 45, 69, 0.1));
 
-  --chinese-hole-highlight: #fdf7f3;
-  --chinese-hole-shadow: #cbb8b3;
+  --chinese-hole-highlight: #d8c4be;
+  --chinese-hole-shadow: #b09893;
+  --chinese-hole-bg: #ae9f9a;
+  --chinese-hole-center-bg: #998b86;
   --dark-marble-highlight: #9a4050;
   --dark-marble-middle: #461722;
   --dark-marble-shadow: #1a090e;

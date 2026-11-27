@@ -71,6 +71,7 @@ interface HoleProps {
   canEndContinuation: boolean;
   turn: ChinesePlayerColor;
   onHole: (id: number) => void;
+  homeColor: ChinesePlayerColor | null;
   arm: number | null;
 }
 
@@ -85,6 +86,7 @@ function ChineseHole({
   canEndContinuation,
   turn,
   onHole,
+  homeColor,
   arm,
 }: HoleProps) {
   const { left, top, size } = toPercent(point);
@@ -112,10 +114,13 @@ function ChineseHole({
       }}
     >
       <span
-        className={`absolute inset-0 rounded-full border transition-[border-color] duration-150 ease-out motion-reduce:transition-none ${arm === null
-          ? "bg-[radial-gradient(circle_at_42%_38%,var(--chinese-hole-highlight),var(--chinese-hole-shadow)_72%)] border-hole-stroke group-hover/hole:border-hole-hover-stroke"
-          : "bg-[#120d0f]/55 border-white/10 group-hover/hole:border-hole-hover-stroke"
-          }`}
+        className={`absolute inset-0 rounded-full border border-hole-stroke transition-[border-color] duration-150 ease-out group-hover/hole:border-hole-hover-stroke motion-reduce:transition-none ${
+          homeColor
+            ? HOME_STYLES[homeColor]
+            : arm === null
+              ? "bg-(--chinese-hole-center-bg)"
+              : "bg-(--chinese-hole-bg)"
+        }`}
         aria-hidden="true"
       />
 
@@ -151,9 +156,12 @@ function ChineseHole({
 
 export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardProps) {
   const targetIds = new Set(targets.map((move) => move.to));
-  const homeHoles = getChineseCheckersPlayers(game.playerCount).flatMap((setup) =>
-    CHINESE_HOLES.filter((hole) => hole.arm === setup.startArm).map((hole) => ({ hole, color: setup.color })),
-  );
+  const homeByHole = new Map<number, ChinesePlayerColor>();
+  for (const setup of getChineseCheckersPlayers(game.playerCount)) {
+    for (const hole of CHINESE_HOLES) {
+      if (hole.arm === setup.startArm) homeByHole.set(hole.id, setup.color);
+    }
+  }
 
   return (
     <div
@@ -162,18 +170,6 @@ export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardPr
       role="grid"
       aria-label="Chinese checkers board"
     >
-      {homeHoles.map(({ hole, color }) => {
-        const { left, top, homeSize } = toPercent(CHINESE_POINTS[hole.id]);
-        return (
-          <span
-            key={`home-${hole.id}`}
-            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${HOME_STYLES[color]}`}
-            style={{ left: `${left}%`, top: `${top}%`, width: `${homeSize}%`, aspectRatio: "1" }}
-            aria-hidden="true"
-          />
-        );
-      })}
-
       {CHINESE_HOLES.map((hole) => {
         const point = CHINESE_POINTS[hole.id];
         const piece = game.board[hole.id];
@@ -195,6 +191,7 @@ export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardPr
             canEndContinuation={canEndContinuation}
             turn={game.turn}
             onHole={onHole}
+            homeColor={homeByHole.get(hole.id) ?? null}
             arm={hole.arm}
           />
         );

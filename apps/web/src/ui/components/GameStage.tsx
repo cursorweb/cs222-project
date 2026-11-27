@@ -86,7 +86,7 @@ export function GameStage({
       </div>
 
       {confirmNewGame && (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm new game">
+        <div className="fixed inset-0 z-60 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm new game">
           <div className="w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
             <h2 className="text-base font-semibold text-ink">Start a new game?</h2>
             <p className="mt-2 text-sm text-muted">This will reset the current game.</p>
@@ -114,10 +114,10 @@ export function GameStage({
       )}
 
       {confirmLeave && onLeave && (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm leave game">
+        <div className="fixed inset-0 z-60 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm leave game">
           <div className="w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
             <h2 className="text-base font-semibold text-ink">Leave game?</h2>
-            <p className="mt-2 text-sm text-muted">You’ll leave this online game and return to local play.</p>
+            <p className="mt-2 text-sm text-muted">You'll leave this online game and return to local play.</p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
