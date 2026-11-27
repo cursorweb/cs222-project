@@ -34,12 +34,21 @@ export interface CheckersMove {
   capture?: Position;
 }
 
+export interface WesternMoveTrace {
+  from: Position;
+  to: Position;
+  /** Every tile visited after the origin, in order: captures and landings. */
+  path: Position[];
+}
+
 export interface WesternCheckersState {
   type: "western-checkers";
   board: CheckersPiece[][];
   turn: PlayerColor;
   /** Set when a capturing piece must continue jumping before the turn changes. */
   continuation?: Position;
+  /** Full trace of the most recently applied move sequence. */
+  lastMove?: WesternMoveTrace;
   winner?: PlayerColor;
 }
 
@@ -151,10 +160,19 @@ export function applyCheckersMove(state: WesternCheckersState, move: CheckersMov
   if (promoted) piece = piece === PIECES.DARK_MAN ? PIECES.DARK_KING : PIECES.LIGHT_KING;
   board[legalMove.to.row][legalMove.to.col] = piece;
 
+  const movePath = [
+    ...(state.continuation && samePosition(state.continuation, legalMove.from) ? state.lastMove?.path ?? [] : []),
+    ...(legalMove.capture ? [legalMove.capture] : []),
+    legalMove.to,
+  ];
+  const traceFrom = state.continuation && samePosition(state.continuation, legalMove.from) && state.lastMove
+    ? state.lastMove.from
+    : legalMove.from;
   const nextState: WesternCheckersState = {
     type: "western-checkers",
     board,
     turn: state.turn,
+    lastMove: { from: traceFrom, to: legalMove.to, path: movePath },
   };
   const followUpCaptures = legalMove.capture && !promoted
     ? capturesFrom(board, legalMove.to, state.turn)

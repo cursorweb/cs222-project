@@ -67,10 +67,11 @@ export function useLocalGame(): GameSession {
         : null;
 
     if (owner === western.turn && getLegalMoves(western, position).length > 0) {
-      setWesternSelected(position);
-    } else {
-      setWesternSelected(null);
+      setWesternSelected((current) => (current && samePosition(current, position) ? null : position));
+      return;
     }
+
+    if (!westernSelected) setWesternSelected(null);
   }
 
   function onHole(id: number) {
@@ -81,17 +82,29 @@ export function useLocalGame(): GameSession {
 
     const chosenMove = chineseTargets.find((move) => move.to === id);
     if (chosenMove) {
-      setChinese(applyChineseCheckersMove(chinese, chosenMove));
+      const nextGame = applyChineseCheckersMove(chinese, chosenMove);
+      setChinese(nextGame);
+      setChineseSelected(nextGame.continuation ?? null);
+      return;
+    }
+
+    if (chinese.continuation !== undefined && id === chinese.continuation) {
+      setChinese({
+        ...chinese,
+        continuation: undefined,
+        turn: chinese.players[(chinese.players.indexOf(chinese.turn) + 1) % chinese.players.length],
+      });
       setChineseSelected(null);
       return;
     }
 
     const isOwnMarble = chinese.board[id] === chinese.turn;
     if (isOwnMarble && getChineseCheckersLegalMoves(chinese, id).length > 0) {
-      setChineseSelected(id);
-    } else {
-      setChineseSelected(null);
+      setChineseSelected((current) => (current === id ? null : id));
+      return;
     }
+
+    if (chineseSelected === null) setChineseSelected(null);
   }
 
   return {

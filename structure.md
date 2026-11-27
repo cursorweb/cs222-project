@@ -44,7 +44,7 @@ One frontend, one backend — the other two entries are not services. They have 
   frontend · browser                       backend · Cloudflare edge
   screen, clicks, local play               one Durable Object per lobby
                                            owns the shared match
-       │                                        │
+       │                                         │
        └────────────── imports ──────────────────┘
                               │
                  ┌────────────┴────────────┐

@@ -52,10 +52,14 @@ export function PlayerCard({
           : "border-player-border shadow-player"
         }${vacant || !connected ? " opacity-60" : ""}`}
     >
-      <span
-        className={`size-9.5 shrink-0 rounded-full border-2 max-[560px]:size-7.5 ${MARBLE_STYLES[color]}${vacant ? " grayscale" : ""}${active && !vacant && connected ? " animate-turn-pulse motion-reduce:animate-none" : ""}`}
-        aria-hidden="true"
-      />
+      <span className="relative isolate size-9.5 shrink-0 max-[560px]:size-7.5" aria-hidden="true">
+        {active && !vacant && connected && (
+          <span className="absolute inset-0 rounded-full border-2 border-accent-bright/80 animate-turn-ring motion-reduce:animate-none" />
+        )}
+        <span
+          className={`absolute inset-0 rounded-full border-2 ${MARBLE_STYLES[color]}${vacant ? " grayscale" : ""}`}
+        />
+      </span>
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <strong className="text-[15px] font-semibold tracking-[-0.01em] max-[560px]:text-[13px]">{playerName(color)}</strong>

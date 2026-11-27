@@ -54,16 +54,20 @@
     }
   }
 
-  /* Gentle "your turn" breathing on the current player's pieces and card. */
-  --animate-turn-pulse: turn-pulse 2.2s ease-in-out infinite;
+  /* Slow "your turn" pulse ring around active pieces/markers. */
+  --animate-turn-ring: turn-ring 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 
-  @keyframes turn-pulse {
-    0%,
-    100% {
-      opacity: 0.72;
+  @keyframes turn-ring {
+    0% {
+      transform: scale(0.9);
+      opacity: 0;
     }
-    50% {
-      opacity: 1;
+    15% {
+      opacity: 0.5;
+    }
+    100% {
+      transform: scale(1.85);
+      opacity: 0;
     }
   }
 }

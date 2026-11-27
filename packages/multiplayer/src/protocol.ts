@@ -71,6 +71,7 @@ export function isCreateLobbyRequest(value: unknown): value is CreateLobbyReques
 export type ClientMessage =
   | { type: "join"; token: SeatToken; name?: string; seatId?: number }
   | { type: "move"; token: SeatToken; move: GameMove; expectedVersion: number }
+  | { type: "end-turn"; token: SeatToken; expectedVersion: number }
   | { type: "start"; token: SeatToken }
   | { type: "restart"; token: SeatToken }
   | { type: "leave"; token: SeatToken }
@@ -123,6 +124,10 @@ export function isClientMessage(value: unknown): value is ClientMessage {
         && typeof message.expectedVersion === "number"
         && Number.isInteger(message.expectedVersion)
         && isGameMove(message.move);
+    case "end-turn":
+      return typeof message.token === "string"
+        && typeof message.expectedVersion === "number"
+        && Number.isInteger(message.expectedVersion);
     case "start":
     case "restart":
     case "leave":

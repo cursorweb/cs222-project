@@ -220,6 +220,10 @@ export function useMultiplayer(
       const me = lobby.seats.find((seat) => seat.isYou);
       if (me?.color === lobby.state.turn) setWesternSelected(lobby.state.continuation);
     }
+    if (lobby.state?.type === "chinese-checkers" && lobby.state.continuation !== undefined) {
+      const me = lobby.seats.find((seat) => seat.isYou);
+      if (me?.color === lobby.state.turn) setChineseSelected(lobby.state.continuation);
+    }
   }, [lobby]);
 
   function send(message: ClientMessage) {
@@ -243,10 +247,11 @@ export function useMultiplayer(
     }
     const owner = pieceOwner(state.board[position.row]?.[position.col]);
     if (owner === state.turn && getLegalMoves(state, position).length > 0) {
-      setWesternSelected(position);
-    } else {
-      setWesternSelected(null);
+      setWesternSelected((current) => (current && samePosition(current, position) ? null : position));
+      return;
     }
+
+    if (!westernSelected) setWesternSelected(null);
   }
 
   function onHole(id: number) {
@@ -257,11 +262,18 @@ export function useMultiplayer(
       setChineseSelected(null);
       return;
     }
-    if (state.board[id] === state.turn && getChineseCheckersLegalMoves(state, id).length > 0) {
-      setChineseSelected(id);
-    } else {
+    if (state.continuation !== undefined && id === state.continuation) {
+      const token = tokenRef.current;
+      if (token && lobby) send({ type: "end-turn", token, expectedVersion: lobby.version });
       setChineseSelected(null);
+      return;
     }
+    if (state.board[id] === state.turn && getChineseCheckersLegalMoves(state, id).length > 0) {
+      setChineseSelected((current) => (current === id ? null : id));
+      return;
+    }
+
+    if (chineseSelected === null) setChineseSelected(null);
   }
 
   function createLobby(nextGame: GameType, nextPlayerCount: ChinesePlayerCount) {

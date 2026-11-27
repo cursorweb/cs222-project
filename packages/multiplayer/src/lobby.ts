@@ -106,17 +106,44 @@ function clearVacantWinner(state: GameState, seats: readonly Seat[]): GameState 
   return !seat || isOccupied(seat) ? state : { ...state, winner: undefined };
 }
 
+/**
+ * Deep-copies game state so reducers and snapshots never share mutable nested
+ * data with a previous lobby. Game state is JSON-shaped but contains nested
+ * arrays/objects (boards, continuation, lastMove coordinates/paths, players),
+ * so a shallow spread would leak references and break pure-reducer semantics.
+ */
 function cloneState(state: GameState): GameState {
   if (state.type === "western-checkers") {
     return {
       ...state,
       board: state.board.map((row) => [...row]),
       continuation: state.continuation ? { ...state.continuation } : undefined,
+      lastMove: state.lastMove
+        ? {
+          ...state.lastMove,
+          from: { ...state.lastMove.from },
+          to: { ...state.lastMove.to },
+          path: state.lastMove.path.map((position) => ({ ...position })),
+        }
+        : undefined,
     };
   }
-  return { ...state, board: [...state.board], players: [...state.players] };
+  return {
+    ...state,
+    board: [...state.board],
+    players: [...state.players],
+    continuation: state.continuation,
+    lastMove: state.lastMove
+      ? { ...state.lastMove, path: [...state.lastMove.path] }
+      : undefined,
+  };
 }
 
+/**
+ * Copies a lobby before applying an action. This preserves pure reducer behavior:
+ * callers keep their old lobby object, and the reducer returns a new snapshot
+ * when it changes state.
+ */
 function cloneLobby(lobby: Lobby): Lobby {
   return {
     ...lobby,
@@ -425,6 +452,39 @@ function handleMove(
   return accept(touch(next, now, ttlMs));
 }
 
+function handleEndTurn(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "end-turn" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  if (lobby.status !== "playing" || !lobby.state) {
+    return reject(lobby, "game-not-started", "The game has not started", action.token);
+  }
+  const seat = seatForToken(lobby, action.token);
+  if (!seat || !seat.connected) {
+    return reject(lobby, "not-in-lobby", "You are not connected to this lobby", action.token);
+  }
+  if (action.expectedVersion !== lobby.version) {
+    return reject(lobby, "stale-state", "The game has changed since your last update", action.token);
+  }
+  if (lobby.state.turn !== seat.color) {
+    return reject(lobby, "not-your-turn", "It is not your turn", action.token);
+  }
+  if (lobby.state.type !== "chinese-checkers" || lobby.state.continuation === undefined) {
+    return reject(lobby, "illegal-move", "There is no continuation to end", action.token);
+  }
+
+  const next = cloneLobby(lobby);
+  const state = next.state;
+  if (!state || state.type !== "chinese-checkers") return unchanged(lobby);
+  state.continuation = undefined;
+  state.turn = state.players[(state.players.indexOf(state.turn) + 1) % state.players.length];
+  next.state = normalizeTurn(state, next.seats);
+  next.version += 1;
+  return accept(touch(next, now, ttlMs));
+}
+
 function handleAddBot(
   lobby: Lobby,
   action: Extract<LobbyAction, { type: "add-bot" }>,
@@ -454,6 +514,8 @@ export function reduceLobby(lobby: Lobby, action: LobbyAction, options: ReduceOp
       return handleRestart(lobby, action, now, ttlMs);
     case "move":
       return handleMove(lobby, action, now, ttlMs);
+    case "end-turn":
+      return handleEndTurn(lobby, action, now, ttlMs);
     case "add-bot":
       return handleAddBot(lobby, action);
     default:
