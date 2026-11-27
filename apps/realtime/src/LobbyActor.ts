@@ -36,7 +36,7 @@ export class LobbyActor implements DurableObject {
   private loaded = false;
   private readonly sessions = new Map<WebSocket, SeatToken>();
 
-  constructor(private readonly state: DurableObjectState, private readonly env: Env) {}
+  constructor(private readonly state: DurableObjectState, private readonly env: Env) { }
 
   private get ttlMs(): number {
     const hours = Number(this.env.LOBBY_TTL_HOURS ?? "24");
@@ -129,6 +129,7 @@ export class LobbyActor implements DurableObject {
     log("info", this.code, "connect", {
       token: shortToken(token),
       seat: seat?.color ?? "none",
+      lobby: this.lobby?.code,
       sockets: this.sessions.size,
     });
 
@@ -155,6 +156,7 @@ export class LobbyActor implements DurableObject {
       this.sessions.delete(socket);
       log("info", this.code, "disconnect", {
         token: shortToken(token),
+        lobby: this.lobby?.code,
         sockets: this.sessions.size,
       });
       // Another tab with the same token may still be connected.
