@@ -93,6 +93,9 @@ export function useMultiplayer(
   const [lastPlayerCount, setLastPlayerCount] = useState<ChinesePlayerCount>(defaultPlayerCount);
   const [westernSelected, setWesternSelected] = useState<Position | null>(null);
   const [chineseSelected, setChineseSelected] = useState<number | null>(null);
+  const [displayState, setDisplayState] = useState<GameSession["state"] | null>(null);
+  const [displayVersion, setDisplayVersion] = useState<number | null>(null);
+  const lastMoveTimerRef = useRef<number | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string | null>(null);
@@ -186,6 +189,7 @@ export function useMultiplayer(
     return () => {
       generationRef.current += 1;
       if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+      if (lastMoveTimerRef.current !== null) window.clearTimeout(lastMoveTimerRef.current);
       socketRef.current?.close(1000, "Unmount");
       socketRef.current = null;
     };
@@ -193,10 +197,11 @@ export function useMultiplayer(
 
   const game = lobby?.game ?? lastGame;
   const playerCount = lobby?.playerCount ?? lastPlayerCount;
-  const state = useMemo(
+  const authoritativeState = useMemo(
     () => lobby?.state ?? createGameWithOptions(game, playerCount),
     [lobby?.state, game, playerCount],
   );
+  const state = displayState ?? authoritativeState;
   const you = lobby?.seats.find((seat) => seat.isYou) ?? null;
   const seats = lobby?.seats.map(toPlayerSeat) ?? [];
   const canInteract = Boolean(
@@ -211,8 +216,17 @@ export function useMultiplayer(
     : [];
 
   useEffect(() => {
-    if (!lobby) return;
+    if (!lobby) {
+      if (lastMoveTimerRef.current !== null) window.clearTimeout(lastMoveTimerRef.current);
+      lastMoveTimerRef.current = null;
+      setDisplayState(null);
+      setDisplayVersion(null);
+      lastVersionRef.current = null;
+      return;
+    }
+
     if (lastVersionRef.current === lobby.version) return;
+    const previousVersion = lastVersionRef.current;
     lastVersionRef.current = lobby.version;
     setWesternSelected(null);
     setChineseSelected(null);
@@ -224,7 +238,31 @@ export function useMultiplayer(
       const me = lobby.seats.find((seat) => seat.isYou);
       if (me?.color === lobby.state.turn) setChineseSelected(lobby.state.continuation);
     }
-  }, [lobby]);
+
+    const nextState = lobby.state ?? createGameWithOptions(lobby.game, lobby.playerCount ?? lastPlayerCount);
+    const isFresh = previousVersion === null;
+    const isOwnMove = displayVersion !== null && lobby.version === displayVersion + 1;
+    if (isFresh || isOwnMove) {
+      if (lastMoveTimerRef.current !== null) window.clearTimeout(lastMoveTimerRef.current);
+      lastMoveTimerRef.current = null;
+      setDisplayState(nextState);
+      setDisplayVersion(lobby.version);
+      return;
+    }
+
+    // Remote move: show new board immediately but suppress lastMove briefly to avoid
+    // flickering the previous player's path on the updated board.
+    const suppressed = nextState.type === "western-checkers" || nextState.type === "chinese-checkers"
+      ? { ...nextState, lastMove: undefined }
+      : nextState;
+    setDisplayState(suppressed as GameSession["state"]);
+    setDisplayVersion(lobby.version);
+    if (lastMoveTimerRef.current !== null) window.clearTimeout(lastMoveTimerRef.current);
+    lastMoveTimerRef.current = window.setTimeout(() => {
+      setDisplayState(nextState);
+      lastMoveTimerRef.current = null;
+    }, 250);
+  }, [lobby, authoritativeState, displayState, displayVersion, lastPlayerCount]);
 
   function send(message: ClientMessage) {
     if (socketRef.current?.readyState !== 1) return;
@@ -365,9 +403,7 @@ export function useMultiplayer(
     ? "Connection lost — reconnecting…"
     : error && lobby
       ? error
-      : lobby?.status === "playing" && !canInteract
-        ? `Waiting for ${state.turn}…`
-        : undefined;
+      : undefined;
 
   return {
     mode: "online",
@@ -390,8 +426,8 @@ export function useMultiplayer(
     chineseSelected,
     westernTargets,
     chineseTargets,
-    onSelectGame() {},
-    onCyclePlayerCount() {},
+    onSelectGame() { },
+    onCyclePlayerCount() { },
     onSquare,
     onHole,
     onNewGame: restart,
