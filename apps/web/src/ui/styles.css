@@ -10,6 +10,7 @@
   --color-accent: var(--red);
   --color-accent-bright: var(--red-bright);
   --color-accent-deep: var(--red-deep);
+  --color-target: var(--target);
   --color-control-surface: var(--control-surface);
   --color-control-border: var(--control-border);
   --color-control-hover-border: var(--control-hover-border);
@@ -147,6 +148,18 @@
   --light-marble-highlight: #fffaf7;
   --light-marble-middle: #e8c4bf;
   --light-marble-shadow: #ad6266;
+
+  /* Move-target dots; a theme with accent-colored squares can override it. */
+  --target: var(--red-bright);
+
+  /* Only the glass theme blurs what is behind a surface. */
+  --surface-backdrop: none;
+}
+
+/* Frosted panels for the glass theme; a no-op in the other themes. */
+@utility glass-blur {
+  -webkit-backdrop-filter: var(--surface-backdrop);
+  backdrop-filter: var(--surface-backdrop);
 }
 
 :root[data-theme="light"] {
@@ -208,4 +221,152 @@
   --light-marble-highlight: #ffffff;
   --light-marble-middle: #f1d9d1;
   --light-marble-shadow: #bf7777;
+}
+
+/*
+ * Glass: frosted, see-through panels over a colorful background. Surfaces are
+ * translucent white and `glass-blur` blurs whatever sits behind them, so the
+ * page background has to be bright enough to show through.
+ */
+:root[data-theme="glass"] {
+  color-scheme: dark;
+
+  --ink: #f6f7ff;
+  --muted: rgba(226, 230, 255, 0.72);
+  --red: #ff5c86;
+  --red-bright: #ff7da0;
+  --red-deep: #d9346a;
+  --winner-text: #ffe1ea;
+  --king-text: #b0285a;
+  --toggle-track: rgba(255, 255, 255, 0.22);
+  --toggle-knob: #ffffff;
+
+  --surface-backdrop: blur(18px) saturate(160%);
+
+  --control-surface: rgba(255, 255, 255, 0.1);
+  --control-border: rgba(255, 255, 255, 0.24);
+  --control-hover-border: rgba(255, 255, 255, 0.55);
+  --control-shadow: inset 0 1px rgba(255, 255, 255, 0.25), 0 8px 22px rgba(10, 8, 40, 0.25);
+
+  --nav-border: rgba(255, 255, 255, 0.24);
+  --nav-shadow: inset 0 1px rgba(255, 255, 255, 0.35), 0 18px 40px rgba(12, 10, 40, 0.35);
+  --nav-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  --nav-active-surface: linear-gradient(180deg, rgba(255, 120, 155, 0.9), rgba(214, 52, 106, 0.9));
+  --nav-active-shadow: 0 10px 24px rgba(214, 52, 106, 0.4), inset 0 1px rgba(255, 255, 255, 0.45);
+
+  --player-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.05));
+  --player-border: rgba(255, 255, 255, 0.22);
+  --player-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 22px 46px rgba(12, 10, 40, 0.35);
+  --player-active-border: rgba(255, 150, 180, 0.8);
+  --player-active-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 0 0 1px rgba(255, 120, 155, 0.25), 0 22px 48px rgba(214, 52, 106, 0.3);
+  --player-winner-border: rgba(255, 190, 210, 0.95);
+  --player-winner-shadow: inset 0 1px rgba(255, 255, 255, 0.45), 0 0 34px rgba(255, 110, 150, 0.45), 0 22px 48px rgba(12, 10, 40, 0.4);
+
+  --board-frame-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.14));
+  --board-frame-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 34px 70px rgba(12, 10, 40, 0.45), 0 0 60px rgba(124, 92, 255, 0.18);
+
+  --new-game-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+  --new-game-border: rgba(255, 255, 255, 0.24);
+  --new-game-hover-border: rgba(255, 255, 255, 0.55);
+  --new-game-shadow: inset 0 1px rgba(255, 255, 255, 0.3), 0 10px 22px rgba(12, 10, 40, 0.3);
+  --new-game-hover-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 14px 26px rgba(12, 10, 40, 0.35), 0 0 20px rgba(255, 120, 155, 0.25);
+  --new-game-text: rgba(246, 247, 255, 0.85);
+  --new-game-hover-text: #ffffff;
+
+  --page-background:
+    radial-gradient(ellipse 55% 45% at 12% 8%, rgba(124, 92, 255, 0.6), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 92% 18%, rgba(34, 211, 238, 0.42), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 72% 96%, rgba(255, 92, 134, 0.5), transparent 70%),
+    linear-gradient(160deg, #17143a 0%, #0e1129 55%, #1a1030 100%);
+
+  --cell-light: linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(226, 228, 255, 0.42));
+  --cell-light-hover: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(236, 238, 255, 0.52));
+  --cell-dark: linear-gradient(145deg, rgba(88, 70, 190, 0.78), rgba(42, 32, 112, 0.85));
+  --cell-dark-hover: linear-gradient(145deg, rgba(104, 84, 210, 0.82), rgba(52, 40, 130, 0.88));
+  --cell-selected-shadow: inset 0 0 0 4px rgba(255, 150, 180, 0.95), inset 0 0 22px rgba(255, 92, 134, 0.5);
+  --target-dot-shadow: 0 0 16px rgba(255, 125, 160, 0.9);
+  --target-ring-shadow: 0 0 18px rgba(255, 125, 160, 0.7);
+
+  --hole-stroke: rgba(255, 255, 255, 0.28);
+  --hole-hover-stroke: rgba(255, 150, 180, 0.85);
+  --board-filter:
+    drop-shadow(0 34px 46px rgba(12, 10, 40, 0.45)) drop-shadow(0 0 34px rgba(124, 92, 255, 0.2));
+
+  --chinese-hole-highlight: rgba(255, 255, 255, 0.28);
+  --chinese-hole-shadow: rgba(20, 16, 60, 0.6);
+  --chinese-hole-bg: rgba(255, 255, 255, 0.2);
+  --chinese-hole-center-bg: rgba(255, 255, 255, 0.12);
+}
+
+/*
+ * UIUC: Illini blue chrome with orange accents. The dark board squares are
+ * orange because pieces only ever sit on dark squares, and both the dark and
+ * light pieces stand out against orange (dark pieces would vanish on navy).
+ */
+:root[data-theme="uiuc"] {
+  color-scheme: dark;
+
+  --ink: #f4f6fb;
+  --muted: rgba(196, 208, 232, 0.74);
+  --red: #e84a27;
+  --red-bright: #ff6a3d;
+  --red-deep: #c63d1e;
+  --winner-text: #ffd9cc;
+  --king-text: #c63d1e;
+  --toggle-track: #24406f;
+  --toggle-knob: #ffffff;
+
+  --control-surface: rgba(19, 41, 75, 0.78);
+  --control-border: rgba(255, 255, 255, 0.14);
+  --control-hover-border: rgba(232, 74, 39, 0.7);
+  --control-shadow: 0 6px 16px rgba(4, 12, 28, 0.35);
+
+  --nav-border: rgba(255, 255, 255, 0.12);
+  --nav-shadow: inset 0 1px rgba(255, 255, 255, 0.1), 0 18px 40px rgba(4, 12, 28, 0.55);
+  --nav-surface: linear-gradient(180deg, #1c3666, #13294b);
+  --nav-active-surface: linear-gradient(180deg, #ff6a3d, #d8431f);
+  --nav-active-shadow: 0 10px 24px rgba(232, 74, 39, 0.4), inset 0 1px rgba(255, 255, 255, 0.35);
+
+  --player-surface: linear-gradient(155deg, rgba(30, 56, 104, 0.94), rgba(14, 30, 58, 0.97));
+  --player-border: rgba(255, 255, 255, 0.1);
+  --player-shadow: inset 0 1px rgba(255, 255, 255, 0.09), 0 22px 46px rgba(4, 12, 28, 0.55);
+  --player-active-border: rgba(232, 74, 39, 0.75);
+  --player-active-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(232, 74, 39, 0.2), 0 22px 48px rgba(232, 74, 39, 0.22);
+  --player-winner-border: rgba(255, 106, 61, 0.9);
+  --player-winner-shadow: inset 0 1px rgba(255, 255, 255, 0.16), 0 0 34px rgba(232, 74, 39, 0.4), 0 22px 48px rgba(4, 12, 28, 0.5);
+
+  --board-frame-surface: linear-gradient(145deg, #24427a 0%, #13294b 52%, #1d3768 100%);
+  --board-frame-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 34px 70px rgba(4, 12, 28, 0.65), 0 0 60px rgba(232, 74, 39, 0.14);
+
+  --new-game-surface: linear-gradient(180deg, #1c3666, #13294b);
+  --new-game-border: rgba(255, 255, 255, 0.12);
+  --new-game-hover-border: rgba(232, 74, 39, 0.6);
+  --new-game-shadow: inset 0 1px rgba(255, 255, 255, 0.1), 0 10px 22px rgba(4, 12, 28, 0.45);
+  --new-game-hover-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 14px 26px rgba(4, 12, 28, 0.5), 0 0 20px rgba(232, 74, 39, 0.22);
+  --new-game-text: #dbe3f2;
+  --new-game-hover-text: #ffffff;
+
+  --page-background:
+    radial-gradient(ellipse 70% 55% at 50% -10%, rgba(232, 74, 39, 0.3), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 90% 90%, rgba(40, 84, 160, 0.35), transparent 70%),
+    linear-gradient(180deg, #0d1e3a 0%, #0a1830 50%, #081326 100%);
+
+  --cell-light: linear-gradient(145deg, #f5f1e8, #ddd5c6);
+  --cell-light-hover: linear-gradient(145deg, #fbf8f1, #e6dfd1);
+  --cell-dark: linear-gradient(145deg, #e8572f, #b9381b);
+  --cell-dark-hover: linear-gradient(145deg, #f2643b, #c64020);
+  --cell-selected-shadow: inset 0 0 0 4px rgba(19, 41, 75, 0.95), inset 0 0 22px rgba(19, 41, 75, 0.55);
+  --target: #13294b;
+  --target-dot-shadow: 0 0 16px rgba(19, 41, 75, 0.85);
+  --target-ring-shadow: 0 0 18px rgba(19, 41, 75, 0.7);
+
+  --hole-stroke: #2d4c82;
+  --hole-hover-stroke: #e84a27;
+  --board-filter:
+    drop-shadow(0 34px 46px rgba(4, 12, 28, 0.6)) drop-shadow(0 0 34px rgba(232, 74, 39, 0.14));
+
+  --chinese-hole-highlight: #1d3768;
+  --chinese-hole-shadow: #071225;
+  --chinese-hole-bg: #3b5a91;
+  --chinese-hole-center-bg: #2b4677;
 }

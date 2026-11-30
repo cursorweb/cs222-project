@@ -1,5 +1,6 @@
-import { CircleDot, Moon, Star, Sun, Users } from "lucide-react";
+import { CircleDot, Star, Users } from "lucide-react";
 import type { ChinesePlayerCount, GameType } from "@arcade/games";
+import { THEMES, type ThemeId } from "../theme";
 
 interface GameHeaderProps {
   selectedGame: GameType;
@@ -8,8 +9,8 @@ interface GameHeaderProps {
   onCyclePlayerCount: () => void;
   canSelectGame: boolean;
   canChangePlayerCount: boolean;
-  isLightMode: boolean;
-  onToggleTheme: () => void;
+  theme: ThemeId;
+  onSelectTheme: (theme: ThemeId) => void;
   onOpenMultiplayer: () => void;
   inLobby: boolean;
 }
@@ -26,8 +27,8 @@ export function GameHeader({
   onCyclePlayerCount,
   canSelectGame,
   canChangePlayerCount,
-  isLightMode,
-  onToggleTheme,
+  theme,
+  onSelectTheme,
   onOpenMultiplayer,
   inLobby,
 }: GameHeaderProps) {
@@ -47,7 +48,7 @@ export function GameHeader({
         </button>
       )}
       <nav
-        className="flex gap-1.5 rounded-full border border-nav-border bg-(image:--nav-surface) p-1.5 shadow-nav max-[560px]:w-full"
+        className="glass-blur flex gap-1.5 rounded-full border border-nav-border bg-(image:--nav-surface) p-1.5 shadow-nav max-[560px]:w-full"
         aria-label="Choose a game"
       >
         {GAME_OPTIONS.map((option) => {
@@ -87,22 +88,33 @@ export function GameHeader({
           <Users className="size-3.5 fill-none stroke-current stroke-[1.8]" aria-hidden="true" />
           <span>{inLobby ? "Lobby" : "Multiplayer"}</span>
         </button>
-        <button
-          className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-control-border bg-control-surface px-2.5 py-1.75 font-mono text-[10px] font-medium tracking-[0.08em] text-muted uppercase shadow-control transition-[background,border-color,color] duration-200 hover:border-control-hover-border hover:text-ink motion-reduce:transition-none"
-          type="button"
-          role="switch"
-          aria-checked={isLightMode}
-          aria-label={`Switch to ${isLightMode ? "dark" : "light"} mode`}
-          onClick={onToggleTheme}
+        <div
+          className="glass-blur inline-flex items-center gap-0.5 rounded-full border border-control-border bg-control-surface p-0.5 shadow-control"
+          role="radiogroup"
+          aria-label="Theme"
         >
-          {isLightMode
-            ? <Moon className="size-3.5 fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true" />
-            : <Sun className="size-3.5 fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true" />}
-          <span className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-[background] duration-200 motion-reduce:transition-none ${isLightMode ? "bg-accent" : "bg-toggle-track"}`} aria-hidden="true">
-            <span className={`size-3 rounded-full bg-toggle-knob shadow-[0_1px_3px_rgba(0,0,0,0.42)] transition-transform duration-200 motion-reduce:transition-none${isLightMode ? " translate-x-3" : ""}`} />
-          </span>
-          <span>{isLightMode ? "Light" : "Dark"}</span>
-        </button>
+          {THEMES.map(({ id, label, icon: Icon }) => {
+            const isActive = id === theme;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                aria-label={`${label} theme`}
+                title={`${label} theme`}
+                onClick={() => onSelectTheme(id)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-1.25 font-mono text-[10px] font-medium tracking-[0.08em] uppercase transition-[background,color] duration-200 motion-reduce:transition-none ${isActive
+                  ? "bg-accent-deep text-white"
+                  : "text-muted hover:text-ink"
+                  }`}
+              >
+                <Icon className="size-3.5 fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true" />
+                {isActive && <span>{label}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </header>
   );

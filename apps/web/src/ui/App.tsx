@@ -7,9 +7,10 @@ import { LobbyRoom } from "./components/LobbyRoom";
 import { WesternBoard } from "./components/WesternBoard";
 import { useLocalGame } from "./hooks/useLocalGame";
 import { useMultiplayer } from "./hooks/useMultiplayer";
+import { applyTheme, readStoredTheme, type ThemeId } from "./theme";
 
 export function App() {
-  const [isLightMode, setIsLightMode] = useState(() => localStorage.getItem("arcade-theme") === "light");
+  const [theme, setTheme] = useState<ThemeId>(readStoredTheme);
   const [showLobbyDialog, setShowLobbyDialog] = useState(false);
 
   const local = useLocalGame();
@@ -17,10 +18,8 @@ export function App() {
   const session = online.active ? online : local;
 
   useEffect(() => {
-    const theme = isLightMode ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("arcade-theme", theme);
-  }, [isLightMode]);
+    applyTheme(theme);
+  }, [theme]);
 
   const board = session.state.type === "western-checkers" ? (
     <WesternBoard
@@ -47,8 +46,8 @@ export function App() {
         onCyclePlayerCount={session.onCyclePlayerCount}
         canSelectGame={session.canSelectGame}
         canChangePlayerCount={session.canChangePlayerCount}
-        isLightMode={isLightMode}
-        onToggleTheme={() => setIsLightMode((value) => !value)}
+        theme={theme}
+        onSelectTheme={setTheme}
         onOpenMultiplayer={() => setShowLobbyDialog(true)}
         inLobby={online.active}
       />

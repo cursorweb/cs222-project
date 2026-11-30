@@ -59,7 +59,7 @@ export function GameStage({
         <div className="w-full max-w-140">{children}</div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <button
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-new-game-border bg-(image:--new-game-surface) px-4 py-2.5 text-xs font-medium tracking-[0.01em] text-new-game-text shadow-new-game transition-[border-color,color,transform,box-shadow] duration-200 hover:-translate-y-px hover:border-new-game-hover-border hover:text-new-game-hover-text hover:shadow-new-game-hover motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+            className="glass-blur inline-flex cursor-pointer items-center gap-2 rounded-full border border-new-game-border bg-(image:--new-game-surface) px-4 py-2.5 text-xs font-medium tracking-[0.01em] text-new-game-text shadow-new-game transition-[border-color,color,transform,box-shadow] duration-200 hover:-translate-y-px hover:border-new-game-hover-border hover:text-new-game-hover-text hover:shadow-new-game-hover motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
             type="button"
             onClick={() => setConfirmNewGame(true)}
             disabled={newGameDisabled}
@@ -87,7 +87,7 @@ export function GameStage({
 
       {confirmNewGame && (
         <div className="fixed inset-0 z-60 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm new game">
-          <div className="w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
+          <div className="glass-blur w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
             <h2 className="text-base font-semibold text-ink">Start a new game?</h2>
             <p className="mt-2 text-sm text-muted">This will reset the current game.</p>
             <div className="mt-4 flex justify-end gap-2">
@@ -115,7 +115,7 @@ export function GameStage({
 
       {confirmLeave && onLeave && (
         <div className="fixed inset-0 z-60 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm leave game">
-          <div className="w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
+          <div className="glass-blur w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
             <h2 className="text-base font-semibold text-ink">Leave game?</h2>
             <p className="mt-2 text-sm text-muted">You'll leave this online game and return to local play.</p>
             <div className="mt-4 flex justify-end gap-2">

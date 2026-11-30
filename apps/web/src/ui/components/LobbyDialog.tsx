@@ -46,7 +46,7 @@ export function LobbyDialog({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-4 py-6" role="presentation" onClick={onClose}>
       <section
-        className="w-full max-w-md rounded-[22px] border border-player-border bg-(image:--player-surface) p-5 shadow-board-frame"
+        className="glass-blur w-full max-w-md rounded-[22px] border border-player-border bg-(image:--player-surface) p-5 shadow-board-frame"
         role="dialog"
         aria-modal="true"
         aria-label="Multiplayer lobby"

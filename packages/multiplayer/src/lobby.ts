@@ -81,10 +81,17 @@ function nextColor(state: GameState, color: AnyPlayerColor): AnyPlayerColor {
   return state.players[(index + 1) % state.players.length] ?? state.players[0];
 }
 
+/**
+ * Hands the turn to another player. Any unfinished multi-jump belongs to the
+ * previous player, so `continuation` is cleared; otherwise the next player
+ * would be locked into continuing a jump with a piece that is not theirs.
+ */
 function withTurn(state: GameState, turn: AnyPlayerColor): GameState {
   if (state.turn === turn) return state;
-  if (state.type === "western-checkers") return { ...state, turn: turn as PlayerColor };
-  return { ...state, turn: turn as ChinesePlayerColor };
+  if (state.type === "western-checkers") {
+    return { ...state, turn: turn as PlayerColor, continuation: undefined };
+  }
+  return { ...state, turn: turn as ChinesePlayerColor, continuation: undefined };
 }
 
 /** Advances the turn past seats nobody occupies, so early starts with vacant seats work. */
@@ -298,7 +305,13 @@ function handleLeave(
   if (target.id === next.hostSeatId) {
     next.hostSeatId = next.seats.find(isConnectedHuman)?.id ?? next.seats[0]?.id ?? 0;
   }
-  if (next.state && !next.state.winner) next.state = normalizeTurn(next.state, next.seats);
+  if (next.state && !next.state.winner) {
+    const before = next.state;
+    next.state = normalizeTurn(before, next.seats);
+    // Clients redraw the board when `version` changes, so a turn handed on by a
+    // leave must bump it just like a move does.
+    if (next.state !== before) next.version += 1;
+  }
   return accept(touch(next, now, ttlMs));
 }
 
