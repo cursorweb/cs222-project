@@ -30,7 +30,7 @@ npm run dev:web
 npm run dev:worker
 ```
 
-Local hot-seat play needs no server. Click **Multiplayer** in the header to create or join an online lobby; the invite link is a URL with `?lobby=CODE`. Your seat token is stored in `sessionStorage`, so refreshing the page reclaims your seat while opening the link in another tab gets a new seat for a new player.
+Local hot-seat play needs no server. Click **Multiplayer** in the header to create or join an online lobby; the invite link is a URL with `?lobby=CODE`. Your seat token is stored in `sessionStorage`, so refreshing the page reclaims your seat while opening the link in another tab gets a new seat for a new player. Closing the tab loses that token; reopening the link then shows you as a spectator, and you can click **Take seat** on any seat whose player has disconnected (including your old one) to keep playing. A connected player's seat can never be taken, and automatic joins only fill vacant seats.
 
 In the waiting room you can pick any vacant seat ("Switch here") instead of taking the first free one. For Chinese Checkers, the host can also change the seat count (2/3/4/6) at any time before starting — growing a 2-player lobby to 6 appends empty colored arms; occupied seats are never removed. The six-arm board caps Chinese Checkers at 6 players.
 
@@ -42,7 +42,7 @@ In the waiting room you can pick any vacant seat ("Switch here") instead of taki
 
 The `/api` prefix exists only in development, where Vite proxies `/api/*` to the Worker and strips it. A deployed client talks to the Worker directly at `/lobbies` and `/ws` — never `/api/lobbies`.
 
-Clients send `join` (optionally with a `seatId`), `move`, `start`, `restart`, `leave`, `claim-host`, and `set-player-count` (host-only, waiting Chinese lobbies) messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version, and broadcasts a per-recipient snapshot. Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
+Clients send `join` (optionally with a `seatId`, which may name a vacant seat or one whose player has disconnected), `move`, `end-turn` (stop a Chinese Checkers jump chain), `start`, `restart`, `leave`, `claim-host`, and `set-player-count` (host-only, waiting Chinese lobbies) messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version, and broadcasts a per-recipient snapshot. Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
 
 ## Commands
 

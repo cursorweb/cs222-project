@@ -151,7 +151,9 @@ export function LobbyRoom({
                 {!seat.occupied ? "Vacant" : seat.connected ? "Ready" : "Disconnected"}
               </small>
             </div>
-            {!seat.occupied && (
+            {/* Seated players can switch to a vacant seat; a viewer without a seat can
+                also take over one whose player disconnected (e.g. closed their tab). */}
+            {(!seat.occupied || (!you && !seat.connected)) && (
               <button
                 type="button"
                 className="ml-auto shrink-0 cursor-pointer rounded-full border border-control-border bg-control-surface px-3 py-1.5 text-[11px] font-medium text-muted transition-colors hover:border-accent-deep hover:text-ink"

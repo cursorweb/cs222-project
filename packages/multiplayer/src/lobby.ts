@@ -257,13 +257,19 @@ function handleJoin(
     if (!openSeat || openSeat.kind !== "human") {
       return reject(lobby, "invalid-seat", "That seat does not exist", action.token);
     }
-    if (openSeat.token !== undefined) {
+    // A newcomer may explicitly take over a seat whose player has disconnected.
+    // Seat keys live in sessionStorage, so a player who closes their tab comes
+    // back with a new key; this lets them (or a replacement) reclaim the seat
+    // instead of leaving the game stuck. A connected player's seat is never taken,
+    // and an automatic join (no seatId) only ever fills a vacant seat.
+    if (openSeat.token !== undefined && openSeat.connected) {
       return reject(lobby, "seat-taken", "That seat is already taken", action.token);
     }
   }
+  const tookOver = openSeat.token !== undefined;
   openSeat.token = action.token;
   openSeat.connected = true;
-  if (action.name !== undefined) openSeat.name = action.name;
+  if (action.name !== undefined || tookOver) openSeat.name = action.name;
   return accept(touch(next, now, ttlMs));
 }
 

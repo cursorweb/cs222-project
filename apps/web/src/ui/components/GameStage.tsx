@@ -11,9 +11,15 @@ interface GameStageProps {
   onNewGame: () => void;
   newGameLabel?: string;
   newGameDisabled?: boolean;
-  /** Only supplied for online guests; the host has the restart button instead. */
+  /** Supplied for every online player (host, guest or spectator) to return to local play. */
   onLeave?: () => void;
+  /** The host leaving hands hosting to another connected player; the dialog says so. */
+  leavingHost?: boolean;
   notice?: string;
+  /** True for an online viewer who has no seat (e.g. they reopened the link in a new tab). */
+  spectating?: boolean;
+  /** Lets a spectator take an open seat or one whose player disconnected. */
+  onTakeSeat?: (seatId: number) => void;
   children: ReactNode;
 }
 
@@ -25,7 +31,10 @@ export function GameStage({
   newGameLabel = "New game",
   newGameDisabled = false,
   onLeave,
+  leavingHost = false,
   notice,
+  spectating = false,
+  onTakeSeat,
   children,
 }: GameStageProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -45,8 +54,10 @@ export function GameStage({
       isYou={seat.isYou}
       isHost={seat.isHost}
       connected={seat.connected}
+      onTakeSeat={spectating && onTakeSeat && !seat.connected ? () => onTakeSeat(seat.id) : undefined}
     />
   );
+  const canTakeASeat = players.some((seat) => !seat.connected);
 
   return (
     <section className="relative flex flex-1 flex-col items-center justify-center gap-4 pt-1.5 pb-7 min-[901px]:py-3.5 min-[901px]:pb-7">
@@ -56,6 +67,13 @@ export function GameStage({
         </p>
       )}
       <div className="flex w-full min-w-0 flex-col items-center gap-4.5 pt-1.5 min-[901px]:pt-0">
+        {spectating && (
+          <p className="rounded-full border border-control-border bg-control-surface px-3.5 py-1.5 text-center text-xs text-muted" role="status">
+            {canTakeASeat
+              ? "You're watching. Take an open or disconnected seat to play."
+              : "You're watching. Every seat is taken."}
+          </p>
+        )}
         <div className="w-full max-w-140">{children}</div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <button
@@ -117,7 +135,10 @@ export function GameStage({
         <div className="fixed inset-0 z-60 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label="Confirm leave game">
           <div className="glass-blur w-full max-w-sm rounded-2xl border border-control-border bg-(image:--player-surface) p-5 shadow-player">
             <h2 className="text-base font-semibold text-ink">Leave game?</h2>
-            <p className="mt-2 text-sm text-muted">You'll leave this online game and return to local play.</p>
+            <p className="mt-2 text-sm text-muted">
+              You'll leave this online game and return to local play.
+              {leavingHost && " Another connected player will become the host."}
+            </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"

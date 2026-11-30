@@ -10,6 +10,8 @@ import type { LobbyView, SeatView } from "@arcade/multiplayer";
 import type { DisplayPlayerColor } from "./shared";
 
 export interface PlayerSeat {
+  /** Seat id in the lobby; local games number seats in turn order. */
+  id: number;
   color: DisplayPlayerColor;
   occupied: boolean;
   connected: boolean;
@@ -51,7 +53,8 @@ export interface GameSession {
 }
 
 export function seatsFromColors(colors: readonly DisplayPlayerColor[]): PlayerSeat[] {
-  return colors.map((color) => ({
+  return colors.map((color, id) => ({
+    id,
     color,
     occupied: true,
     connected: true,

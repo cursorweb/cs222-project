@@ -19,6 +19,8 @@ interface PlayerCardProps {
   isYou?: boolean;
   isHost?: boolean;
   connected?: boolean;
+  /** Shown to spectators on open or disconnected seats. */
+  onTakeSeat?: () => void;
 }
 
 export function PlayerCard({
@@ -30,6 +32,7 @@ export function PlayerCard({
   isYou = false,
   isHost = false,
   connected = true,
+  onTakeSeat,
 }: PlayerCardProps) {
   const status = isWinner
     ? "Winner"
@@ -77,6 +80,16 @@ export function PlayerCard({
           {status}
         </small>
       </div>
+      {onTakeSeat && (
+        <button
+          type="button"
+          className="ml-auto shrink-0 cursor-pointer rounded-full border border-control-border bg-control-surface px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-accent-deep"
+          onClick={onTakeSeat}
+          aria-label={`Take the ${playerName(color)} seat`}
+        >
+          Take seat
+        </button>
+      )}
     </div>
   );
 }
