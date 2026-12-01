@@ -20,7 +20,7 @@
  *    `lobby.version` changes so stale highlights never survive someone else's move.
  *
  * 4. Commands. Thin typed helpers send `move`, `join`/seat selection, `start`,
- *    `restart`, `claim-host`, `set-player-count`, and `leave`. `leave()` also
+ *    `restart`, `claim-host`, `set-player-count`, `chat`, `react`, and `leave`. `leave()` also
  *    forgets the token and clears the invite code from the URL so returning to
  *    local play is clean.
  *
@@ -39,7 +39,14 @@ import {
   type PlayerColor,
   type Position,
 } from "@arcade/games";
-import type { ClientMessage, LobbyView, ServerMessage, SeatView } from "@arcade/multiplayer";
+import type {
+  ChatEntry,
+  ClientMessage,
+  LobbyView,
+  Reaction,
+  ServerMessage,
+  SeatView,
+} from "@arcade/multiplayer";
 import {
   apiUrl,
   forgetToken,
@@ -55,6 +62,18 @@ import { samePosition } from "../shared";
 
 type Connection = "connecting" | "reconnecting" | "connected" | "error";
 
+/** A reaction currently on screen. `seatId` is null for a spectator's reaction. */
+export interface LiveReaction {
+  key: number;
+  reaction: Reaction;
+  seatId: number | null;
+}
+
+/** How long a reaction stays on screen; matches the CSS animation. */
+export const REACTION_SHOW_MS = 2400;
+/** Most reactions on screen at once, so a burst can't pile up. */
+const MAX_LIVE_REACTIONS = 12;
+
 export interface MultiplayerSession extends GameSession {
   active: boolean;
   error: string | null;
@@ -63,6 +82,16 @@ export interface MultiplayerSession extends GameSession {
   joinLobby(code: string): void;
   takeSeat(seatId: number): void;
   setPlayerCount(playerCount: ChinesePlayerCount): void;
+  /** Recent chat, oldest first (players' messages and reactions). */
+  chat: ChatEntry[];
+  /** Reactions to animate right now, from players and spectators. */
+  reactions: LiveReaction[];
+  /** Seated players can type; spectators can only react. */
+  canChat: boolean;
+  /** Anyone connected to a lobby can react. */
+  canReact: boolean;
+  sendChat(text: string): void;
+  sendReaction(reaction: Reaction): void;
 }
 
 function toPlayerSeat(seat: SeatView): PlayerSeat {
@@ -110,6 +139,8 @@ export function useMultiplayer(
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [error, setError] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<LiveReaction[]>([]);
+  const reactionKeyRef = useRef(0);
   const [lastGame, setLastGame] = useState<GameType>(defaultGame);
   const [lastPlayerCount, setLastPlayerCount] = useState<ChinesePlayerCount>(defaultPlayerCount);
   const [westernSelected, setWesternSelected] = useState<Position | null>(null);
@@ -194,6 +225,14 @@ export function useMultiplayer(
         try {
           message = JSON.parse(String(event.data)) as ServerMessage;
         } catch {
+          return;
+        }
+        if (message.type === "reaction") {
+          const key = reactionKeyRef.current++;
+          setReactions((current) => [...current, { key, reaction: message.reaction, seatId: message.seatId }].slice(-MAX_LIVE_REACTIONS));
+          window.setTimeout(() => {
+            setReactions((current) => current.filter((entry) => entry.key !== key));
+          }, REACTION_SHOW_MS);
           return;
         }
         if (message.type === "error") {
@@ -424,6 +463,7 @@ export function useMultiplayer(
     setActive(false);
     setLobby(null);
     setError(null);
+    setReactions([]);
     setConnection("connecting");
     setWesternSelected(null);
     setChineseSelected(null);
@@ -453,6 +493,16 @@ export function useMultiplayer(
   function setPlayerCount(playerCount: ChinesePlayerCount) {
     const token = tokenRef.current;
     if (token) send({ type: "set-player-count", token, playerCount });
+  }
+
+  function sendChat(text: string) {
+    const token = tokenRef.current;
+    if (token && text.trim()) send({ type: "chat", token, text });
+  }
+
+  function sendReaction(reaction: Reaction) {
+    const token = tokenRef.current;
+    if (token) send({ type: "react", token, reaction });
   }
 
   const status: GameSession["status"] = lobby
@@ -502,5 +552,11 @@ export function useMultiplayer(
     joinLobby,
     takeSeat,
     setPlayerCount,
+    chat: lobby?.chat ?? [],
+    reactions,
+    canChat: Boolean(you?.connected) && connection === "connected",
+    canReact: lobby !== null && connection === "connected",
+    sendChat,
+    sendReaction,
   };
 }

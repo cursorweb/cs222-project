@@ -16,6 +16,8 @@ interface PlayerCardProps {
   connected?: boolean;
   /** Shown to spectators on open or disconnected seats. */
   onTakeSeat?: () => void;
+  /** A reaction this player just sent; pops above the card. */
+  reaction?: { key: number; emoji: string };
 }
 
 export function PlayerCard({
@@ -28,6 +30,7 @@ export function PlayerCard({
   isHost = false,
   connected = true,
   onTakeSeat,
+  reaction,
 }: PlayerCardProps) {
   const status = isWinner
     ? "Winner"
@@ -43,7 +46,7 @@ export function PlayerCard({
 
   return (
     <div
-      className={`glass-blur flex w-full max-w-47.5 items-center gap-3.25 rounded-[18px] border bg-(image:--player-surface) px-4 py-3.75 transition-[border-color,box-shadow,transform] duration-250 max-[900px]:max-w-none max-[560px]:gap-2.5 max-[560px]:p-3 motion-reduce:transition-none ${isWinner
+      className={`glass-blur relative flex w-full max-w-47.5 items-center gap-3.25 rounded-[18px] border bg-(image:--player-surface) px-4 py-3.75 transition-[border-color,box-shadow,transform] duration-250 max-[900px]:max-w-none max-[560px]:gap-2.5 max-[560px]:p-3 motion-reduce:transition-none ${isWinner
         ? "border-player-winner-border shadow-player-winner"
         : active
           ? "-translate-y-0.5 border-player-active-border shadow-player-active"
@@ -75,6 +78,16 @@ export function PlayerCard({
           {status}
         </small>
       </div>
+      {reaction && (
+        // Keyed so the same emoji sent twice restarts the animation.
+        <span
+          key={reaction.key}
+          className="pointer-events-none absolute -top-4 right-3 text-3xl drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)] animate-reaction-pop motion-reduce:animate-none"
+          aria-hidden="true"
+        >
+          {reaction.emoji}
+        </span>
+      )}
       {onTakeSeat && (
         <button
           type="button"

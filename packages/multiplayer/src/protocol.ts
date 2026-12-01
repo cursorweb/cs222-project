@@ -1,5 +1,6 @@
 import { CHINESE_PLAYER_COUNTS } from "@arcade/games";
 import type { GameMove, GameState, GameType, ChinesePlayerCount, AnyPlayerColor } from "@arcade/games";
+import { isReaction, type ChatEntry, type Reaction } from "./chat.js";
 import type { Lobby, LobbyStatus, SeatKind, SeatToken } from "./model.js";
 
 export type LobbyErrorCode =
@@ -21,6 +22,9 @@ export type LobbyErrorCode =
   | "stale-state"
   | "illegal-move"
   | "lobby-expired"
+  | "chat-not-allowed"
+  | "invalid-chat"
+  | "rate-limited"
   | "unsupported";
 
 export interface LobbyError {
@@ -52,6 +56,7 @@ export interface LobbyView {
   state: GameState | null;
   version: number;
   expiresAt: number;
+  chat: ChatEntry[];
 }
 
 export interface CreateLobbyRequest {
@@ -77,21 +82,33 @@ export type ClientMessage =
   | { type: "leave"; token: SeatToken }
   | { type: "claim-host"; token: SeatToken }
   | { type: "set-player-count"; token: SeatToken; playerCount: ChinesePlayerCount }
-  | { type: "add-bot"; token: SeatToken; seatId: number; strategy?: string };
+  | { type: "add-bot"; token: SeatToken; seatId: number; strategy?: string }
+  | { type: "chat"; token: SeatToken; text: string }
+  | { type: "react"; token: SeatToken; reaction: Reaction };
 
 /** Internal actions produced by the transport, not sent by clients. */
 export type SystemAction = { type: "disconnect"; token: SeatToken };
 
 export type LobbyAction = ClientMessage | SystemAction;
 
+/**
+ * A one-off event pushed to every socket without changing lobby state, e.g. a
+ * reaction that pops over a player card and fades. `seatId` is null for a
+ * spectator.
+ */
+export type LobbyEvent = { type: "reaction"; reaction: Reaction; seatId: number | null };
+
 export type ServerMessage =
   | { type: "lobby"; lobby: LobbyView }
-  | { type: "error"; code: LobbyErrorCode; message: string };
+  | { type: "error"; code: LobbyErrorCode; message: string }
+  | LobbyEvent;
 
 export interface ReduceResult {
   lobby: Lobby;
   errors: LobbyError[];
   changed: boolean;
+  /** Events to broadcast right away, whether or not the lobby changed. */
+  events?: LobbyEvent[];
 }
 
 function isPosition(value: unknown): boolean {
@@ -141,6 +158,13 @@ export function isClientMessage(value: unknown): value is ClientMessage {
       return typeof message.token === "string"
         && typeof message.seatId === "number"
         && (message.strategy === undefined || typeof message.strategy === "string");
+    case "chat":
+      // Length is checked properly by normalizeChatText; this just bounds the payload.
+      return typeof message.token === "string"
+        && typeof message.text === "string"
+        && message.text.length <= 2_000;
+    case "react":
+      return typeof message.token === "string" && isReaction(message.reaction);
     default:
       return false;
   }

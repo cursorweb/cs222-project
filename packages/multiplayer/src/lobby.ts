@@ -10,6 +10,12 @@ import {
   type GameType,
   type PlayerColor,
 } from "@arcade/games";
+import {
+  CHAT_HISTORY_LIMIT,
+  isReaction,
+  normalizeChatText,
+  type ChatEntry,
+} from "./chat.js";
 import type { Lobby, Seat, SeatToken } from "./model.js";
 import type { LobbyAction, LobbyErrorCode, LobbyView, ReduceResult } from "./protocol.js";
 
@@ -64,6 +70,8 @@ export function createLobby(options: CreateLobbyOptions): Lobby {
     createdAt: now,
     updatedAt: now,
     expiresAt: now + ttlMs,
+    chat: [],
+    nextChatId: 0,
   };
 }
 
@@ -159,6 +167,7 @@ function cloneLobby(lobby: Lobby): Lobby {
       bot: seat.bot ? { ...seat.bot } : undefined,
     })),
     state: lobby.state ? cloneState(lobby.state) : null,
+    chat: (lobby.chat ?? []).map((entry) => ({ ...entry })),
   };
 }
 
@@ -504,6 +513,61 @@ function handleEndTurn(
   return accept(touch(next, now, ttlMs));
 }
 
+/** Appends a chat entry for `seat`, keeping only the newest CHAT_HISTORY_LIMIT. */
+function appendChat(next: Lobby, seat: Seat, kind: ChatEntry["kind"], text: string, now: number): void {
+  const id = next.nextChatId ?? 0;
+  const entry: ChatEntry = { id, at: now, seatId: seat.id, color: seat.color, kind, text };
+  if (seat.name !== undefined) entry.name = seat.name;
+  next.chat = [...(next.chat ?? []), entry].slice(-CHAT_HISTORY_LIMIT);
+  next.nextChatId = id + 1;
+}
+
+/** Only seated, connected humans can chat; spectators read along. */
+function handleChat(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "chat" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  const seat = seatForToken(lobby, action.token);
+  if (!seat || !seat.connected) {
+    return reject(lobby, "chat-not-allowed", "Only seated players can chat", action.token);
+  }
+  const text = normalizeChatText(action.text);
+  if (text === null) {
+    return reject(lobby, "invalid-chat", "Messages must be 1 to 200 characters", action.token);
+  }
+  const next = cloneLobby(lobby);
+  appendChat(next, seatById(next, seat.id) as Seat, "text", text, now);
+  return accept(touch(next, now, ttlMs));
+}
+
+/**
+ * Anyone connected can react. Every reaction is broadcast as an event so it can
+ * pop up on screen; only seated players' reactions are also logged, so
+ * spectators can't flood the chat.
+ */
+function handleReact(
+  lobby: Lobby,
+  action: Extract<LobbyAction, { type: "react" }>,
+  now: number,
+  ttlMs: number,
+): ReduceResult {
+  if (!isReaction(action.reaction)) {
+    return reject(lobby, "invalid-chat", "Unknown reaction", action.token);
+  }
+  const seat = seatForToken(lobby, action.token);
+  if (!seat || !seat.connected) {
+    return { lobby, errors: [], changed: false, events: [{ type: "reaction", reaction: action.reaction, seatId: null }] };
+  }
+  const next = cloneLobby(lobby);
+  appendChat(next, seatById(next, seat.id) as Seat, "reaction", action.reaction, now);
+  return {
+    ...accept(touch(next, now, ttlMs)),
+    events: [{ type: "reaction", reaction: action.reaction, seatId: seat.id }],
+  };
+}
+
 function handleAddBot(
   lobby: Lobby,
   action: Extract<LobbyAction, { type: "add-bot" }>,
@@ -537,6 +601,10 @@ export function reduceLobby(lobby: Lobby, action: LobbyAction, options: ReduceOp
       return handleEndTurn(lobby, action, now, ttlMs);
     case "add-bot":
       return handleAddBot(lobby, action);
+    case "chat":
+      return handleChat(lobby, action, now, ttlMs);
+    case "react":
+      return handleReact(lobby, action, now, ttlMs);
     default:
       return reject(lobby, "invalid-message", "Unknown lobby message");
   }
@@ -563,5 +631,6 @@ export function publicView(lobby: Lobby, token?: SeatToken | null): LobbyView {
     state: lobby.state ? cloneState(lobby.state) : null,
     version: lobby.version,
     expiresAt: lobby.expiresAt,
+    chat: (lobby.chat ?? []).map((entry) => ({ ...entry })),
   };
 }

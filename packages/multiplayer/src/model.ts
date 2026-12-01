@@ -4,6 +4,7 @@ import type {
   GameState,
   GameType,
 } from "@arcade/games";
+import type { ChatEntry } from "./chat.js";
 
 export type SeatToken = string;
 export type LobbyCode = string;
@@ -39,4 +40,12 @@ export interface Lobby {
   createdAt: number;
   updatedAt: number;
   expiresAt: number;
+  /**
+   * Recent chat, oldest first, capped at CHAT_HISTORY_LIMIT. Optional so lobbies
+   * stored before chat existed still load. Chat never changes `version`, so it
+   * can't make a pending move stale.
+   */
+  chat?: ChatEntry[];
+  /** Id for the next chat entry. */
+  nextChatId?: number;
 }

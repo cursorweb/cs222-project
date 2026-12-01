@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChatPanel } from "./components/ChatPanel";
 import { ChineseBoard } from "./components/ChineseBoard";
 import { GameHeader } from "./components/GameHeader";
 import { GameStage } from "./components/GameStage";
@@ -78,6 +79,7 @@ export function App() {
           notice={session.notice}
           spectating={spectating}
           onTakeSeat={spectating ? online.takeSeat : undefined}
+          reactions={online.active ? online.reactions : undefined}
         >
           {board}
         </GameStage>
@@ -98,6 +100,16 @@ export function App() {
           setShowLobbyDialog(false);
         }}
       />
+      {online.active && online.lobby && (
+        <ChatPanel
+          entries={online.chat}
+          youSeatId={online.you?.id ?? null}
+          canChat={online.canChat}
+          canReact={online.canReact}
+          onSend={online.sendChat}
+          onReact={online.sendReaction}
+        />
+      )}
     </main>
   );
 }

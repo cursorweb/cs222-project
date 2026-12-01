@@ -1,5 +1,8 @@
 import {
+  CHAT_RATE_LIMIT,
   DEFAULT_TTL_MS,
+  REACTION_RATE_LIMIT,
+  allowRate,
   createLobby,
   isClientMessage,
   isCreateLobbyRequest,
@@ -35,6 +38,8 @@ export class LobbyActor implements DurableObject {
   private code = "?";
   private loaded = false;
   private readonly sessions = new Map<WebSocket, SeatToken>();
+  /** Recent chat/reaction timestamps per socket, for rate limiting. Not persisted. */
+  private readonly rates = new Map<WebSocket, { chat: number[]; react: number[] }>();
 
   constructor(private readonly state: DurableObjectState, private readonly env: Env) { }
 
@@ -149,11 +154,16 @@ export class LobbyActor implements DurableObject {
         this.sendError(socket, "token-mismatch", "Message token does not match this connection");
         return;
       }
+      if ((message.type === "chat" || message.type === "react") && !this.allowChat(socket, message.type)) {
+        this.sendError(socket, "rate-limited", "You're sending messages too fast. Wait a moment.");
+        return;
+      }
       this.dispatch(socket, token, message);
     });
 
     socket.addEventListener("close", () => {
       this.sessions.delete(socket);
+      this.rates.delete(socket);
       log("info", this.code, "disconnect", {
         token: shortToken(token),
         lobby: this.lobby?.code,
@@ -163,6 +173,15 @@ export class LobbyActor implements DurableObject {
       if (Array.from(this.sessions.values()).some((value) => value === token)) return;
       this.dispatch(null, token, { type: "disconnect", token });
     });
+  }
+
+  /** Applies the per-connection rate limit for chat messages or reactions. */
+  private allowChat(socket: WebSocket, kind: "chat" | "react"): boolean {
+    const rates = this.rates.get(socket) ?? { chat: [], react: [] };
+    const { allowed, times } = allowRate(rates[kind], Date.now(), kind === "chat" ? CHAT_RATE_LIMIT : REACTION_RATE_LIMIT);
+    rates[kind] = times;
+    this.rates.set(socket, rates);
+    return allowed;
   }
 
   private dispatch(origin: WebSocket | null, token: SeatToken, action: LobbyAction): void {
@@ -197,6 +216,18 @@ export class LobbyActor implements DurableObject {
         .map(([socket]) => socket);
       for (const socket of recipients) this.sendError(socket, error.code, error.message);
       if (recipients.length === 0 && origin) this.sendError(origin, error.code, error.message);
+    }
+
+    // Events (reactions) go out right away; they don't wait for storage.
+    for (const event of result.events ?? []) {
+      for (const socket of this.sessions.keys()) {
+        if (socket.readyState !== 1) continue;
+        try {
+          this.send(socket, event);
+        } catch {
+          // The close listener will clean up dead sockets.
+        }
+      }
     }
 
     if (result.changed && action.type === "leave") {
@@ -245,6 +276,7 @@ export class LobbyActor implements DurableObject {
       }
     }
     this.sessions.clear();
+    this.rates.clear();
     await this.state.storage.deleteAll();
     this.lobby = null;
   }
