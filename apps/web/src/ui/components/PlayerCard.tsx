@@ -1,14 +1,9 @@
 import type { DisplayPlayerColor } from "../shared";
+import { PIECE_STYLES } from "../pieces";
 import { playerName } from "../shared";
 
-export const MARBLE_STYLES: Record<DisplayPlayerColor, string> = {
-  dark: "border-[#7f303b] bg-[radial-gradient(circle_at_34%_28%,#86323d,#2a0e13_48%,#080405_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.14),inset_0_-6px_9px_rgba(0,0,0,0.8),0_6px_12px_rgba(0,0,0,0.55)]",
-  light: "border-[#ffe6e0] bg-[radial-gradient(circle_at_34%_28%,#fff9f6,#e8c4bf_46%,#ad6266_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.85),inset_0_-6px_9px_rgba(118,46,52,0.35),0_6px_12px_rgba(0,0,0,0.45)]",
-  red: "border-[#ff9ca7] bg-[radial-gradient(circle_at_34%_28%,#ff8491,#cb354d_48%,#67101e_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.3),inset_0_-6px_9px_rgba(68,5,16,0.55),0_6px_12px_rgba(0,0,0,0.4)]",
-  blue: "border-[#a4dbfa] bg-[radial-gradient(circle_at_34%_28%,#78c5f5,#277fc2_48%,#12345e_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.3),inset_0_-6px_9px_rgba(5,27,58,0.55),0_6px_12px_rgba(0,0,0,0.4)]",
-  green: "border-[#a7edc5] bg-[radial-gradient(circle_at_34%_28%,#81e5ae,#2d9b65_48%,#123f2c_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.3),inset_0_-6px_9px_rgba(5,42,26,0.5),0_6px_12px_rgba(0,0,0,0.4)]",
-  yellow: "border-[#fff0a9] bg-[radial-gradient(circle_at_34%_28%,#ffe98a,#d29a27_48%,#71430c_100%)] shadow-[inset_0_3px_5px_rgba(255,255,255,0.36),inset_0_-6px_9px_rgba(74,38,0,0.5),0_6px_12px_rgba(0,0,0,0.4)]",
-};
+/** Piece badges for each seat color; themed through the `--piece-*` variables. */
+export const MARBLE_STYLES: Record<DisplayPlayerColor, string> = PIECE_STYLES;
 
 interface PlayerCardProps {
   color: DisplayPlayerColor;

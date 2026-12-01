@@ -142,12 +142,38 @@
   --chinese-hole-shadow: #090607;
   --chinese-hole-bg: #513c43;
   --chinese-hole-center-bg: #3a2c31;
-  --dark-marble-highlight: #8a3541;
-  --dark-marble-middle: #2a0e13;
-  --dark-marble-shadow: #080405;
-  --light-marble-highlight: #fffaf7;
-  --light-marble-middle: #e8c4bf;
-  --light-marble-shadow: #ad6266;
+
+  /*
+   * Pieces and marbles (see pieces.ts): a radial gradient from -hi to -lo inside
+   * a -border rim. Themes override these to restyle every board and badge.
+   */
+  --piece-dark-hi: #8a3541;
+  --piece-dark-mid: #2a0e13;
+  --piece-dark-lo: #080405;
+  --piece-dark-border: #84343f;
+  --piece-light-hi: #fffaf7;
+  --piece-light-mid: #e8c4bf;
+  --piece-light-lo: #ad6266;
+  --piece-light-border: #ffe6e0;
+  --piece-red-hi: #ff8491;
+  --piece-red-mid: #cb354d;
+  --piece-red-lo: #67101e;
+  --piece-red-border: #ff9ca7;
+  --piece-blue-hi: #78c5f5;
+  --piece-blue-mid: #277fc2;
+  --piece-blue-lo: #12345e;
+  --piece-blue-border: #a4dbfa;
+  --piece-green-hi: #81e5ae;
+  --piece-green-mid: #2d9b65;
+  --piece-green-lo: #123f2c;
+  --piece-green-border: #a7edc5;
+  --piece-yellow-hi: #ffe98a;
+  --piece-yellow-mid: #d29a27;
+  --piece-yellow-lo: #71430c;
+  --piece-yellow-border: #fff0a9;
+  /* Crowns on Western Checkers kings. */
+  --piece-dark-crown: var(--red-bright);
+  --piece-light-crown: var(--king-text);
 
   /* Move-target dots; a theme with accent-colored squares can override it. */
   --target: var(--red-bright);
@@ -215,12 +241,18 @@
   --chinese-hole-shadow: #b09893;
   --chinese-hole-bg: #ae9f9a;
   --chinese-hole-center-bg: #998b86;
-  --dark-marble-highlight: #9a4050;
-  --dark-marble-middle: #461722;
-  --dark-marble-shadow: #1a090e;
-  --light-marble-highlight: #ffffff;
-  --light-marble-middle: #f1d9d1;
-  --light-marble-shadow: #bf7777;
+
+  /* Light pieces: a wooden set, walnut against ivory. */
+  --piece-dark-hi: #b07a55;
+  --piece-dark-mid: #5e3720;
+  --piece-dark-lo: #24130a;
+  --piece-dark-border: #c99470;
+  --piece-light-hi: #ffffff;
+  --piece-light-mid: #f5eee2;
+  --piece-light-lo: #b9a88f;
+  --piece-light-border: #fffaf0;
+  --piece-dark-crown: #f3c56b;
+  --piece-light-crown: #6b3f24;
 }
 
 /*
@@ -296,6 +328,20 @@
   --chinese-hole-shadow: rgba(20, 16, 60, 0.6);
   --chinese-hole-bg: rgba(255, 255, 255, 0.2);
   --chinese-hole-center-bg: rgba(255, 255, 255, 0.12);
+
+  /* Glass pieces are see-through: the middle of each gradient is translucent, so
+     the square shows through. Clear smoked glass against pink pearl glass
+     (colorless, so it can't be mistaken for any Chinese Checkers marble). */
+  --piece-dark-hi: rgba(255, 255, 255, 0.98);
+  --piece-dark-mid: rgba(210, 215, 235, 0.32);
+  --piece-dark-lo: rgba(30, 30, 45, 0.92);
+  --piece-dark-border: rgba(240, 242, 255, 0.95);
+  --piece-light-hi: rgba(255, 255, 255, 0.98);
+  --piece-light-mid: rgba(255, 170, 210, 0.5);
+  --piece-light-lo: rgba(200, 60, 130, 0.9);
+  --piece-light-border: rgba(255, 215, 235, 0.98);
+  --piece-dark-crown: #ffffff;
+  --piece-light-crown: #ffffff;
 }
 
 /*
@@ -369,4 +415,17 @@
   --chinese-hole-shadow: #071225;
   --chinese-hole-bg: #3b5a91;
   --chinese-hole-center-bg: #2b4677;
+
+  /* UIUC pieces: Illini blue against white, both clear on the orange squares.
+     The orange rim keeps blue pieces visible in the navy Chinese Checkers holes. */
+  --piece-dark-hi: #4a74bf;
+  --piece-dark-mid: #13294b;
+  --piece-dark-lo: #050d1c;
+  --piece-dark-border: #e84a27;
+  --piece-light-hi: #ffffff;
+  --piece-light-mid: #eef1f6;
+  --piece-light-lo: #9aa8c2;
+  --piece-light-border: #ffffff;
+  --piece-dark-crown: #ff6a3d;
+  --piece-light-crown: #13294b;
 }

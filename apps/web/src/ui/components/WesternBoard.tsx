@@ -1,5 +1,6 @@
 import type { CheckersMove, Position, WesternCheckersState } from "@arcade/games";
 import { Crown } from "lucide-react";
+import { CROWN_STYLES, PIECE_STYLES } from "../pieces";
 import { samePosition, squareName } from "../shared";
 
 interface WesternBoardProps {
@@ -8,13 +9,6 @@ interface WesternBoardProps {
   targets: CheckersMove[];
   onSquare: (position: Position) => void;
 }
-
-const PIECE_STYLES = {
-  black: "border-[#84343f] bg-[radial-gradient(circle_at_34%_28%,#8b3541,#2a0e13_48%,#080405_100%)] shadow-[inset_0_3px_4px_rgba(255,255,255,0.16),inset_0_-7px_10px_rgba(0,0,0,0.75),0_5px_8px_rgba(0,0,0,0.5)]",
-  white: "border-[#ffe7e1] bg-[radial-gradient(circle_at_34%_28%,#fffaf7,#e8c4bf_48%,#ad6266_100%)] shadow-[inset_0_3px_4px_rgba(255,255,255,0.85),inset_0_-7px_10px_rgba(118,46,52,0.35),0_5px_8px_rgba(0,0,0,0.45)]",
-} as const;
-
-
 
 export function WesternBoard({ game, selected, targets, onSquare }: WesternBoardProps) {
   return (
@@ -54,11 +48,11 @@ export function WesternBoard({ game, selected, targets, onSquare }: WesternBoard
               >
                 {piece && (
                   <span
-                    className={`relative z-2 inline-grid aspect-square size-[70%] place-items-center rounded-full border-2 transition-[transform,filter] duration-160 ease-out group-hover:-translate-y-px group-hover:scale-[1.04] motion-reduce:transition-none ${PIECE_STYLES[isWhite ? "white" : "black"]}`}
+                    className={`relative z-2 inline-grid aspect-square size-[70%] place-items-center rounded-full border-2 transition-[transform,filter] duration-160 ease-out group-hover:-translate-y-px group-hover:scale-[1.04] motion-reduce:transition-none ${PIECE_STYLES[isWhite ? "light" : "dark"]}`}
                   >
                     {isKing && (
                       <Crown
-                        className={`size-[46%] ${isWhite ? "text-king-text" : "text-accent-bright"}`}
+                        className={`size-[46%] ${CROWN_STYLES[isWhite ? "light" : "dark"]}`}
                         strokeWidth={2.4}
                         aria-hidden="true"
                       />
