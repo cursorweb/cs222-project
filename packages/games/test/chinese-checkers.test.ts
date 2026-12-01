@@ -60,22 +60,54 @@ describe("Chinese Checkers moves", () => {
     );
   });
 
-  test("chains multiple jumps into a single move", () => {
+  test("does not block normal jumps to a hole used by the previous player's move", () => {
+    const board: ChineseCheckersState["board"] = Array(CHINESE_HOLES.length).fill(null);
+    board[13] = "dark";
+    board[6] = "light";
+
+    const state: ChineseCheckersState = {
+      type: "chinese-checkers",
+      board,
+      playerCount: 2,
+      players: ["light", "dark"],
+      turn: "dark",
+      lastMove: { from: 0, to: 13, path: [13] },
+    };
+
+    expect(getChineseCheckersLegalMoves(state, 13)).toContainEqual({ from: 13, to: 0, path: [0] });
+  });
+
+  test("requires intermediate jumps instead of chaining to the final landing", () => {
     const board: ChineseCheckersState["board"] = Array(CHINESE_HOLES.length).fill(null);
     board[0] = "light";
     board[6] = "dark";
     board[21] = "dark";
 
-    const moves = getChineseCheckersLegalMoves({
+    const state: ChineseCheckersState = {
       type: "chinese-checkers",
       board,
       playerCount: 2,
       players: ["light", "dark"],
       turn: "light",
-    }, 0);
-    const chain = moves.find((move) => move.to === 30);
+    };
 
-    expect(chain?.path).toEqual([13, 30]);
+    const moves = getChineseCheckersLegalMoves(state, 0);
+    expect(moves).toContainEqual({ from: 0, to: 13, path: [13] });
+    expect(moves.some((move) => move.to === 30)).toBe(false);
+
+    const afterFirstJump = applyChineseCheckersMove(state, moves.find((move) => move.to === 13)!);
+    expect(afterFirstJump.turn).toBe("light");
+    expect(afterFirstJump.continuation).toBe(13);
+    expect(afterFirstJump.board[0]).toBeNull();
+    expect(afterFirstJump.board[13]).toBe("light");
+
+    const followUps = getChineseCheckersLegalMoves(afterFirstJump);
+    expect(followUps).toEqual([{ from: 13, to: 30, path: [30] }]);
+
+    const afterSecondJump = applyChineseCheckersMove(afterFirstJump, followUps[0]!);
+    expect(afterSecondJump.turn).toBe("dark");
+    expect(afterSecondJump.continuation).toBeUndefined();
+    expect(afterSecondJump.board[30]).toBe("light");
   });
 
   test("wins by filling the target triangle", () => {

@@ -1,4 +1,5 @@
-import { CHINESE_HOLES, type ChineseCheckersMove, type ChineseCheckersState, type ChinesePlayerColor } from "@arcade/games";
+import { CHINESE_HOLES, getChineseCheckersPlayers, type ChineseCheckersMove, type ChineseCheckersState, type ChinesePlayerColor } from "@arcade/games";
+import { Check } from "lucide-react";
 import { playerName } from "../shared";
 
 interface ChineseBoardProps {
@@ -24,120 +25,177 @@ const CHINESE_BOUNDS = CHINESE_POINTS.reduce(
   { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
 );
 
-const CHINESE_PADDING = 0.9;
-const CHINESE_VIEW_BOX = [
-  CHINESE_BOUNDS.minX - CHINESE_PADDING,
-  CHINESE_BOUNDS.minY - CHINESE_PADDING,
-  CHINESE_BOUNDS.maxX - CHINESE_BOUNDS.minX + CHINESE_PADDING * 2,
-  CHINESE_BOUNDS.maxY - CHINESE_BOUNDS.minY + CHINESE_PADDING * 2,
-].join(" ");
+const PADDING = 0.9;
+const VIEW_MIN_X = CHINESE_BOUNDS.minX - PADDING;
+const VIEW_MIN_Y = CHINESE_BOUNDS.minY - PADDING;
+const VIEW_W = CHINESE_BOUNDS.maxX - CHINESE_BOUNDS.minX + PADDING * 2;
+const VIEW_H = CHINESE_BOUNDS.maxY - CHINESE_BOUNDS.minY + PADDING * 2;
+const HOLE_R = 0.48;
+const HOME_R = 0.52;
+
+function toPercent(point: { x: number; y: number }) {
+  return {
+    left: ((point.x - VIEW_MIN_X) / VIEW_W) * 100,
+    top: ((point.y - VIEW_MIN_Y) / VIEW_H) * 100,
+    size: ((HOLE_R * 2) / VIEW_W) * 100,
+    homeSize: ((HOME_R * 2) / VIEW_W) * 100,
+  };
+}
 
 const MARBLE_STYLES: Record<ChinesePlayerColor, string> = {
-  dark: "fill-[url(#dark-marble)] stroke-[#7f303b]",
-  light: "fill-[url(#light-marble)] stroke-[#ffe6e0]",
-  red: "fill-[url(#red-marble)] stroke-[#ff9ca7]",
-  blue: "fill-[url(#blue-marble)] stroke-[#a4dbfa]",
-  green: "fill-[url(#green-marble)] stroke-[#a7edc5]",
-  yellow: "fill-[url(#yellow-marble)] stroke-[#fff0a9]",
+  dark: "border-[#7f303b] bg-[radial-gradient(circle_at_34%_28%,var(--dark-marble-highlight),var(--dark-marble-middle)_48%,var(--dark-marble-shadow)_100%)]",
+  light: "border-[#ffe6e0] bg-[radial-gradient(circle_at_34%_28%,var(--light-marble-highlight),var(--light-marble-middle)_52%,var(--light-marble-shadow)_100%)]",
+  red: "border-[#ff9ca7] bg-[radial-gradient(circle_at_34%_28%,#ff8491,#cb354d_52%,#67101e_100%)]",
+  blue: "border-[#a4dbfa] bg-[radial-gradient(circle_at_34%_28%,#78c5f5,#277fc2_52%,#12345e_100%)]",
+  green: "border-[#a7edc5] bg-[radial-gradient(circle_at_34%_28%,#81e5ae,#2d9b65_52%,#123f2c_100%)]",
+  yellow: "border-[#fff0a9] bg-[radial-gradient(circle_at_34%_28%,#ffe98a,#d29a27_52%,#71430c_100%)]",
 };
+
+const HOME_STYLES: Record<ChinesePlayerColor, string> = {
+  dark: "bg-[#5a171f]/72",
+  light: "bg-[#f3ddd7]/72",
+  red: "bg-[#d6455d]/62",
+  blue: "bg-[#3d96d8]/60",
+  green: "bg-[#42b874]/58",
+  yellow: "bg-[#e2b23d]/58",
+};
+
+interface HoleProps {
+  id: number;
+  point: { x: number; y: number };
+  piece: ChinesePlayerColor | null;
+  isSelected: boolean;
+  isTarget: boolean;
+  isLastMoveSource: boolean;
+  isLastMoveStep: boolean;
+  canEndContinuation: boolean;
+  turn: ChinesePlayerColor;
+  onHole: (id: number) => void;
+  homeColor: ChinesePlayerColor | null;
+  arm: number | null;
+}
+
+function ChineseHole({
+  id,
+  point,
+  piece,
+  isSelected,
+  isTarget,
+  isLastMoveSource,
+  isLastMoveStep,
+  canEndContinuation,
+  turn,
+  onHole,
+  homeColor,
+  arm,
+}: HoleProps) {
+  const { left, top, size } = toPercent(point);
+  const label = canEndContinuation
+    ? `${playerName(piece ?? turn)} marble, hole ${id + 1}. Click to end turn`
+    : piece
+      ? `${playerName(piece)} marble, hole ${id + 1}`
+      : `Empty hole ${id + 1}`;
+
+  return (
+    <button
+      type="button"
+      role="gridcell"
+      aria-label={label}
+      aria-selected={isSelected}
+      tabIndex={0}
+      className="group/hole absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-0 bg-transparent p-0 outline-none cursor-pointer"
+      style={{ left: `${left}%`, top: `${top}%`, width: `${size}%`, aspectRatio: "1" }}
+      onClick={() => onHole(id)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onHole(id);
+        }
+      }}
+    >
+      <span
+        className={`absolute inset-0 rounded-full border border-hole-stroke transition-[border-color] duration-150 ease-out group-hover/hole:border-hole-hover-stroke motion-reduce:transition-none ${
+          homeColor
+            ? HOME_STYLES[homeColor]
+            : arm === null
+              ? "bg-(--chinese-hole-center-bg)"
+              : "bg-(--chinese-hole-bg)"
+        }`}
+        aria-hidden="true"
+      />
+
+      {isLastMoveSource && (
+        <span className="pointer-events-none absolute inset-0 rounded-full bg-accent/20 ring-1 ring-accent/55" aria-hidden="true" />
+      )}
+      {isLastMoveStep && (
+        <span className="pointer-events-none absolute inset-0 rounded-full bg-accent-bright/10 ring-1 ring-accent-bright/28" aria-hidden="true" />
+      )}
+
+      {isTarget && (
+        <span className="pointer-events-none absolute inset-[-4%] rounded-full border-[3px] border-accent-bright animate-target-pulse motion-reduce:animate-none" aria-hidden="true" />
+      )}
+
+      {piece && (
+        <span
+          className={`relative z-1 block size-[83%] rounded-full border-[1.5px] transition-[filter] duration-150 ease-out group-hover/hole:brightness-[1.15] motion-reduce:transition-none ${MARBLE_STYLES[piece]}`}
+          aria-hidden="true"
+        />
+      )}
+
+      {isSelected && <span className="pointer-events-none absolute inset-[-8%] rounded-full border-[3px] border-accent-bright" aria-hidden="true" />}
+
+      {canEndContinuation && (
+        <span className="pointer-events-none absolute inset-0 z-2 grid place-items-center" aria-hidden="true" title="End turn">
+          <Check className="size-[55%] stroke-black/75 [stroke-linecap:round] [stroke-linejoin:round]" strokeWidth={5.2} aria-hidden="true" />
+          <Check className="absolute size-[55%] stroke-accent-bright [stroke-linecap:round] [stroke-linejoin:round]" strokeWidth={3.2} aria-hidden="true" />
+        </span>
+      )}
+    </button>
+  );
+}
 
 export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardProps) {
   const targetIds = new Set(targets.map((move) => move.to));
+  const homeByHole = new Map<number, ChinesePlayerColor>();
+  for (const setup of getChineseCheckersPlayers(game.playerCount)) {
+    for (const hole of CHINESE_HOLES) {
+      if (hole.arm === setup.startArm) homeByHole.set(hole.id, setup.color);
+    }
+  }
 
   return (
-    <svg
-      className="block h-auto w-full overflow-visible [filter:var(--board-filter)]"
-      viewBox={CHINESE_VIEW_BOX}
+    <div
+      className="relative block w-full overflow-visible filter-(--board-filter)"
+      style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
       role="grid"
       aria-label="Chinese checkers board"
     >
-      <defs>
-        <radialGradient id="hole-shade" cx="42%" cy="38%" r="72%">
-          <stop offset="0%" stopColor="var(--chinese-hole-highlight)" />
-          <stop offset="100%" stopColor="var(--chinese-hole-shadow)" />
-        </radialGradient>
-        <radialGradient id="dark-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="var(--dark-marble-highlight)" />
-          <stop offset="48%" stopColor="var(--dark-marble-middle)" />
-          <stop offset="100%" stopColor="var(--dark-marble-shadow)" />
-        </radialGradient>
-        <radialGradient id="light-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="var(--light-marble-highlight)" />
-          <stop offset="52%" stopColor="var(--light-marble-middle)" />
-          <stop offset="100%" stopColor="var(--light-marble-shadow)" />
-        </radialGradient>
-        <radialGradient id="red-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#ff8491" />
-          <stop offset="52%" stopColor="#cb354d" />
-          <stop offset="100%" stopColor="#67101e" />
-        </radialGradient>
-        <radialGradient id="blue-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#78c5f5" />
-          <stop offset="52%" stopColor="#277fc2" />
-          <stop offset="100%" stopColor="#12345e" />
-        </radialGradient>
-        <radialGradient id="green-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#81e5ae" />
-          <stop offset="52%" stopColor="#2d9b65" />
-          <stop offset="100%" stopColor="#123f2c" />
-        </radialGradient>
-        <radialGradient id="yellow-marble" cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#ffe98a" />
-          <stop offset="52%" stopColor="#d29a27" />
-          <stop offset="100%" stopColor="#71430c" />
-        </radialGradient>
-      </defs>
       {CHINESE_HOLES.map((hole) => {
         const point = CHINESE_POINTS[hole.id];
         const piece = game.board[hole.id];
-        const isSelected = selected === hole.id;
-        const isTarget = targetIds.has(hole.id);
-        const label = piece
-          ? `${playerName(piece)} marble, hole ${hole.id + 1}`
-          : `Empty hole ${hole.id + 1}`;
+        const lastMove = selected === null ? game.lastMove : undefined;
+        const isLastMoveSource = lastMove !== undefined && hole.id === lastMove.from;
+        const isLastMoveStep = lastMove !== undefined && hole.id !== lastMove.from && lastMove.path.includes(hole.id);
+        const canEndContinuation = game.continuation !== undefined && hole.id === game.continuation;
 
         return (
-          <g
+          <ChineseHole
             key={hole.id}
-            className="group/hole cursor-pointer outline-none"
-            role="gridcell"
-            tabIndex={0}
-            aria-label={label}
-            aria-selected={isSelected}
-            onClick={() => onHole(hole.id)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onHole(hole.id);
-              }
-            }}
-          >
-            <circle
-              className="fill-[url(#hole-shade)] stroke-hole-stroke stroke-[0.035] transition-[stroke] duration-150 ease-out group-hover/hole:stroke-hole-hover-stroke motion-reduce:transition-none"
-              cx={point.x}
-              cy={point.y}
-              r={0.48}
-            />
-            {isTarget && (
-              <circle
-                className="animate-target-pulse fill-none stroke-accent-bright stroke-[0.08] motion-reduce:animate-none"
-                cx={point.x}
-                cy={point.y}
-                r={0.5}
-              />
-            )}
-            {piece && (
-              <circle
-                className={`stroke-[0.035] transition-[filter] duration-150 ease-out group-hover/hole:brightness-[1.15] motion-reduce:transition-none ${MARBLE_STYLES[piece]}`}
-                cx={point.x}
-                cy={point.y}
-                r={0.4}
-              />
-            )}
-            {isSelected && <circle className="fill-none stroke-accent-bright stroke-[0.09]" cx={point.x} cy={point.y} r={0.52} />}
-          </g>
+            id={hole.id}
+            point={point}
+            piece={piece}
+            isSelected={selected === hole.id}
+            isTarget={targetIds.has(hole.id)}
+            isLastMoveSource={isLastMoveSource}
+            isLastMoveStep={isLastMoveStep}
+            canEndContinuation={canEndContinuation}
+            turn={game.turn}
+            onHole={onHole}
+            homeColor={homeByHole.get(hole.id) ?? null}
+            arm={hole.arm}
+          />
         );
       })}
-    </svg>
+    </div>
   );
 }

@@ -143,6 +143,10 @@ export interface ChineseCheckersState {
   playerCount: ChinesePlayerCount;
   players: ChinesePlayerColor[];
   turn: ChinesePlayerColor;
+  /** Set when a jumped marble may continue jumping before the turn changes. */
+  continuation?: number;
+  /** The most recently applied move, used by the UI to highlight what changed. */
+  lastMove?: ChineseCheckersMove;
   winner?: ChinesePlayerColor;
 }
 
@@ -162,26 +166,26 @@ export function createChineseCheckersGame(playerCount: ChinesePlayerCount = 2): 
   return { type: "chinese-checkers", board, playerCount, players, turn: players[0] };
 }
 
-function jumpDestinations(state: ChineseCheckersState, origin: number): { to: number; path: number[] }[] {
-  const results: { to: number; path: number[] }[] = [];
-  const visited = new Set<number>([origin]);
-  const queue: { position: number; path: number[] }[] = [{ position: origin, path: [] }];
-
-  for (let head = 0; head < queue.length; head += 1) {
-    const current = queue[head];
-    for (const jump of CHINESE_JUMPS[current.position]) {
-      if (visited.has(jump.to)) continue;
-      const overOccupied = jump.over !== origin && state.board[jump.over] !== null;
-      if (!overOccupied || state.board[jump.to] !== null) continue;
-
-      const path = [...current.path, jump.to];
-      visited.add(jump.to);
-      results.push({ to: jump.to, path });
-      queue.push({ position: jump.to, path });
+function singleJumpsFrom(state: ChineseCheckersState, from: number, includeBlocked = false): ChineseCheckersMove[] {
+  const moves: ChineseCheckersMove[] = [];
+  const blocked = !includeBlocked && state.continuation !== undefined ? state.lastMove?.from : undefined;
+  for (const jump of CHINESE_JUMPS[from]) {
+    if (jump.to === blocked) continue;
+    if (state.board[jump.over] !== null && state.board[jump.to] === null) {
+      moves.push({ from, to: jump.to, path: [jump.to] });
     }
   }
+  return moves;
+}
 
-  return results;
+function stepMovesFrom(state: ChineseCheckersState, from: number): ChineseCheckersMove[] {
+  const moves: ChineseCheckersMove[] = [];
+  for (const neighbor of CHINESE_NEIGHBORS[from]) {
+    if (state.board[neighbor] === null) {
+      moves.push({ from, to: neighbor, path: [neighbor] });
+    }
+  }
+  return moves;
 }
 
 export function getChineseCheckersLegalMoves(
@@ -190,6 +194,11 @@ export function getChineseCheckersLegalMoves(
 ): ChineseCheckersMove[] {
   if (state.winner) return [];
 
+  if (state.continuation !== undefined) {
+    if (from !== undefined && from !== state.continuation) return [];
+    return singleJumpsFrom(state, state.continuation);
+  }
+
   const origins = from === undefined
     ? CHINESE_HOLES.filter((hole) => state.board[hole.id] === state.turn).map((hole) => hole.id)
     : [from];
@@ -197,16 +206,7 @@ export function getChineseCheckersLegalMoves(
   const moves: ChineseCheckersMove[] = [];
   for (const origin of origins) {
     if (state.board[origin] !== state.turn) continue;
-
-    for (const neighbor of CHINESE_NEIGHBORS[origin]) {
-      if (state.board[neighbor] === null) {
-        moves.push({ from: origin, to: neighbor, path: [neighbor] });
-      }
-    }
-
-    for (const jump of jumpDestinations(state, origin)) {
-      moves.push({ from: origin, to: jump.to, path: jump.path });
-    }
+    moves.push(...stepMovesFrom(state, origin), ...singleJumpsFrom(state, origin));
   }
 
   return moves;
@@ -227,13 +227,41 @@ export function applyChineseCheckersMove(
   board[move.from] = null;
   board[move.to] = piece;
 
+  const isJump = Math.abs(legal.to - legal.from) !== 0
+    && !CHINESE_NEIGHBORS[legal.from].includes(legal.to);
+  const followUpState: ChineseCheckersState = {
+    type: "chinese-checkers",
+    board,
+    playerCount: state.playerCount,
+    players: state.players,
+    turn: piece,
+    continuation: legal.to,
+    lastMove: legal,
+  };
+  const followUpJumps = isJump ? singleJumpsFrom(followUpState, legal.to) : [];
+
+  const traceFrom = state.continuation !== undefined && state.continuation === legal.from && state.lastMove
+    ? state.lastMove.from
+    : legal.from;
+  const tracePath = [
+    ...(state.continuation !== undefined && state.continuation === legal.from ? state.lastMove?.path ?? [] : []),
+    ...legal.path,
+  ];
+
   const nextState: ChineseCheckersState = {
     type: "chinese-checkers",
     board,
     playerCount: state.playerCount,
     players: [...state.players],
-    turn: state.players[(state.players.indexOf(piece) + 1) % state.players.length],
+    turn: piece,
+    lastMove: { from: traceFrom, to: legal.to, path: tracePath },
   };
+
+  if (followUpJumps.length > 0) {
+    nextState.continuation = legal.to;
+  } else {
+    nextState.turn = state.players[(state.players.indexOf(piece) + 1) % state.players.length];
+  }
 
   const targetArm = getChineseCheckersPlayers(state.playerCount)
     .find((setup) => setup.color === piece)?.targetArm;
