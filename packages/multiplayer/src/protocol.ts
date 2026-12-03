@@ -92,11 +92,13 @@ export type SystemAction = { type: "disconnect"; token: SeatToken };
 export type LobbyAction = ClientMessage | SystemAction;
 
 /**
- * A one-off event pushed to every socket without changing lobby state, e.g. a
- * reaction that pops over a player card and fades. `seatId` is null for a
- * spectator.
+ * A one-off event pushed to every socket. Reactions pop over a player card and
+ * fade; chat entries are appended without rebroadcasting a full snapshot.
+ * `seatId` is null for a spectator's reaction.
  */
-export type LobbyEvent = { type: "reaction"; reaction: Reaction; seatId: number | null };
+export type LobbyEvent =
+  | { type: "reaction"; reaction: Reaction; seatId: number | null }
+  | { type: "chat"; entry: ChatEntry };
 
 export type ServerMessage =
   | { type: "lobby"; lobby: LobbyView }
@@ -109,6 +111,13 @@ export interface ReduceResult {
   changed: boolean;
   /** Events to broadcast right away, whether or not the lobby changed. */
   events?: LobbyEvent[];
+  /**
+   * False when a change should be broadcast but never written to storage, e.g.
+   * chat. Undefined means persist. Chat history is deliberately ephemeral.
+   */
+  persist?: boolean;
+  /** False to skip the full lobby snapshot (chat sends a small event instead). */
+  broadcast?: boolean;
 }
 
 function isPosition(value: unknown): boolean {

@@ -29,6 +29,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  applyGameMove,
   createGameWithOptions,
   getChineseCheckersLegalMoves,
   getLegalMoves,
@@ -39,13 +40,14 @@ import {
   type PlayerColor,
   type Position,
 } from "@arcade/games";
-import type {
-  ChatEntry,
-  ClientMessage,
-  LobbyView,
-  Reaction,
-  ServerMessage,
-  SeatView,
+import {
+  CHAT_HISTORY_LIMIT,
+  type ChatEntry,
+  type ClientMessage,
+  type LobbyView,
+  type Reaction,
+  type ServerMessage,
+  type SeatView,
 } from "@arcade/multiplayer";
 import {
   apiUrl,
@@ -125,6 +127,9 @@ async function lobbyExists(code: string): Promise<boolean | null> {
 /** How long a server error stays on screen if nothing else clears it. */
 const ERROR_DISMISS_MS = 6000;
 
+/** Errors that mean a locally-applied optimistic move was not accepted. */
+const MOVE_ERROR_CODES = new Set(["stale-state", "illegal-move", "not-your-turn", "game-not-started", "not-in-lobby"]);
+
 function pieceOwner(piece: string | null | undefined): PlayerColor | null {
   if (piece === "d" || piece === "D") return "dark";
   if (piece === "l" || piece === "L") return "light";
@@ -140,6 +145,7 @@ export function useMultiplayer(
   const [connection, setConnection] = useState<Connection>("connecting");
   const [error, setError] = useState<string | null>(null);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
+  const [chat, setChat] = useState<ChatEntry[]>([]);
   const reactionKeyRef = useRef(0);
   const [lastGame, setLastGame] = useState<GameType>(defaultGame);
   const [lastPlayerCount, setLastPlayerCount] = useState<ChinesePlayerCount>(defaultPlayerCount);
@@ -156,6 +162,8 @@ export function useMultiplayer(
   const backoffRef = useRef(500);
   const reconnectTimerRef = useRef<number | null>(null);
   const lastVersionRef = useRef<number | null>(null);
+  /** Version we expect after our own queued moves; null when none are pending. */
+  const expectedVersionRef = useRef<number | null>(null);
 
   const connect = useCallback((rawCode: string, knownToken?: string) => {
     const code = normalizeCode(rawCode);
@@ -172,9 +180,11 @@ export function useMultiplayer(
     setConnection("connecting");
     setError(null);
     setLobby(null);
+    setChat([]);
     setWesternSelected(null);
     setChineseSelected(null);
     lastVersionRef.current = null;
+    expectedVersionRef.current = null;
 
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
@@ -196,6 +206,7 @@ export function useMultiplayer(
       socketRef.current?.close(1000, "Lobby unavailable");
       socketRef.current = null;
       setLobby(null);
+      setChat([]);
       setConnection("error");
       setError(message);
     };
@@ -235,6 +246,11 @@ export function useMultiplayer(
           }, REACTION_SHOW_MS);
           return;
         }
+        if (message.type === "chat") {
+          // Chat arrives as a tiny event instead of a full lobby snapshot.
+          setChat((current) => [...current, message.entry].slice(-CHAT_HISTORY_LIMIT));
+          return;
+        }
         if (message.type === "error") {
           if (message.code === "lobby-expired") {
             giveUp("This lobby has expired.");
@@ -242,10 +258,16 @@ export function useMultiplayer(
           }
           // Joining a full lobby makes you a spectator; the game screen says so.
           if (message.code === "lobby-full") return;
+          // Our optimistic move was rejected; drop it and show the real board.
+          if (expectedVersionRef.current !== null && MOVE_ERROR_CODES.has(message.code)) {
+            expectedVersionRef.current = null;
+            setDisplayState(null);
+          }
           setError(message.message);
           return;
         }
         setLobby(message.lobby);
+        setChat(message.lobby.chat);
         setLastGame(message.lobby.game);
         if (message.lobby.playerCount) setLastPlayerCount(message.lobby.playerCount);
       };
@@ -306,6 +328,7 @@ export function useMultiplayer(
       setDisplayState(null);
       setDisplayVersion(null);
       lastVersionRef.current = null;
+      expectedVersionRef.current = null;
       return;
     }
 
@@ -324,6 +347,15 @@ export function useMultiplayer(
       const me = lobby.seats.find((seat) => seat.isYou);
       if (me?.color === lobby.state.turn) setChineseSelected(lobby.state.continuation);
     }
+
+    // A snapshot for only the first of several locally-queued moves. Keep the
+    // optimistic board (e.g. a multi-jump) instead of flicking back a leg.
+    const pendingTarget = expectedVersionRef.current;
+    if (pendingTarget !== null && lobby.version < pendingTarget) {
+      setDisplayVersion(lobby.version);
+      return;
+    }
+    expectedVersionRef.current = null;
 
     const nextState = lobby.state ?? createGameWithOptions(lobby.game, lobby.playerCount ?? lastPlayerCount);
     const isFresh = previousVersion === null;
@@ -364,10 +396,29 @@ export function useMultiplayer(
     socketRef.current.send(JSON.stringify(message));
   }
 
+  /** Version to send for the next action, accounting for moves not yet echoed back. */
+  function nextExpectedVersion(): number {
+    const base = expectedVersionRef.current ?? lobby?.version ?? 0;
+    expectedVersionRef.current = base + 1;
+    return base;
+  }
+
   function sendMove(move: CheckersMove | ChineseCheckersMove) {
     const token = tokenRef.current;
-    if (!token || !lobby) return;
-    send({ type: "move", token, move, expectedVersion: lobby.version });
+    if (!token || !lobby || socketRef.current?.readyState !== 1) return;
+    const expectedVersion = nextExpectedVersion();
+    // Apply our own move at once instead of waiting for the server round trip.
+    // The authoritative snapshot reconciles shortly after.
+    if (lastMoveTimerRef.current !== null) {
+      window.clearTimeout(lastMoveTimerRef.current);
+      lastMoveTimerRef.current = null;
+    }
+    try {
+      setDisplayState(applyGameMove(displayState ?? authoritativeState, move));
+    } catch {
+      // The server will reject it with a clear error.
+    }
+    send({ type: "move", token, move, expectedVersion });
   }
 
   function onSquare(position: Position) {
@@ -397,7 +448,9 @@ export function useMultiplayer(
     }
     if (state.continuation !== undefined && id === state.continuation) {
       const token = tokenRef.current;
-      if (token && lobby) send({ type: "end-turn", token, expectedVersion: lobby.version });
+      if (token && lobby && socketRef.current?.readyState === 1) {
+        send({ type: "end-turn", token, expectedVersion: nextExpectedVersion() });
+      }
       setChineseSelected(null);
       return;
     }
@@ -462,6 +515,7 @@ export function useMultiplayer(
     tokenRef.current = null;
     setActive(false);
     setLobby(null);
+    setChat([]);
     setError(null);
     setReactions([]);
     setConnection("connecting");
@@ -552,7 +606,7 @@ export function useMultiplayer(
     joinLobby,
     takeSeat,
     setPlayerCount,
-    chat: lobby?.chat ?? [],
+    chat,
     reactions,
     canChat: Boolean(you?.connected) && connection === "connected",
     canReact: lobby !== null && connection === "connected",

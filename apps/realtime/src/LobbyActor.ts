@@ -40,6 +40,12 @@ export class LobbyActor implements DurableObject {
   private readonly sessions = new Map<WebSocket, SeatToken>();
   /** Recent chat/reaction timestamps per socket, for rate limiting. Not persisted. */
   private readonly rates = new Map<WebSocket, { chat: number[]; react: number[] }>();
+  /** Alarm time we last scheduled, so rapid moves don't re-arm storage every time. */
+  private alarmAt = 0;
+  /** Newest lobby waiting to be written; coalesces bursts into one storage write. */
+  private pendingPersist: Lobby | null = null;
+  private persistRunning = false;
+  private disposed = false;
 
   constructor(private readonly state: DurableObjectState, private readonly env: Env) { }
 
@@ -69,6 +75,10 @@ export class LobbyActor implements DurableObject {
 
   private async init(request: Request): Promise<Response> {
     if (this.lobby) return new Response("Lobby already exists", { status: 409 });
+    // The same instance can be reused after an expired lobby was cleared.
+    this.disposed = false;
+    this.alarmAt = 0;
+    this.pendingPersist = null;
     let body: InitRequest;
     try {
       body = (await request.json()) as InitRequest;
@@ -193,11 +203,10 @@ export class LobbyActor implements DurableObject {
   private applyResult(result: ReduceResult, origin: WebSocket | null, action: LobbyAction): void {
     if (result.changed) {
       this.lobby = result.lobby;
-      void this.persist(result.lobby)
-        .then(() => this.broadcast())
-        .catch((cause) => log("error", this.code, "persist-failed", {
-          message: cause instanceof Error ? cause.message : String(cause),
-        }));
+      // Push first: waiting on storage before broadcasting adds a round trip to
+      // every move. Chat skips the full snapshot and is sent as an event below.
+      if (result.broadcast !== false) this.broadcast();
+      if (result.persist !== false) this.queuePersist(result.lobby);
     }
 
     for (const error of result.errors) {
@@ -237,9 +246,46 @@ export class LobbyActor implements DurableObject {
     }
   }
 
+  /** Queues a durable write without blocking the message that caused it. */
+  private queuePersist(lobby: Lobby): void {
+    this.pendingPersist = lobby;
+    void this.flushPersist();
+  }
+
+  private async flushPersist(): Promise<void> {
+    if (this.persistRunning) return;
+    this.persistRunning = true;
+    try {
+      // If more actions land while a write is in flight, they collapse into the
+      // latest snapshot instead of each forcing their own storage round trip.
+      while (this.pendingPersist && !this.disposed) {
+        const lobby = this.pendingPersist;
+        this.pendingPersist = null;
+        try {
+          await this.persist(lobby);
+        } catch (cause) {
+          log("error", this.code, "persist-failed", {
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+        }
+      }
+    } finally {
+      this.persistRunning = false;
+    }
+  }
+
   private async persist(lobby: Lobby): Promise<void> {
-    await this.state.storage.put("lobby", lobby);
-    await this.state.storage.setAlarm(lobby.expiresAt);
+    if (this.disposed) return;
+    // Chat is intentionally ephemeral, so it never reaches durable storage.
+    const durable: Lobby = { ...lobby };
+    delete durable.chat;
+    delete durable.nextChatId;
+    await this.state.storage.put("lobby", durable);
+    // Re-arming the alarm on every action is an extra storage write for no gain.
+    if (Math.abs(lobby.expiresAt - this.alarmAt) >= 60_000) {
+      await this.state.storage.setAlarm(lobby.expiresAt);
+      this.alarmAt = lobby.expiresAt;
+    }
   }
 
   private sendSnapshot(socket: WebSocket, token: SeatToken): void {
@@ -277,6 +323,8 @@ export class LobbyActor implements DurableObject {
     }
     this.sessions.clear();
     this.rates.clear();
+    this.disposed = true;
+    this.pendingPersist = null;
     await this.state.storage.deleteAll();
     this.lobby = null;
   }

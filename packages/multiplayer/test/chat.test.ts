@@ -73,6 +73,12 @@ describe("chat messages", () => {
     expect(result.lobby.chat).toEqual([
       { id: 0, at: OPTIONS.now, seatId: 0, color: "light", name: "Emir", text: "gl hf" },
     ]);
+    expect(result.changed).toBe(true);
+    expect(result.persist).toBe(false);
+    expect(result.broadcast).toBe(false);
+    expect(result.events).toEqual([
+      { type: "chat", entry: { id: 0, at: OPTIONS.now, seatId: 0, color: "light", name: "Emir", text: "gl hf" } },
+    ]);
     expect(publicView(result.lobby).chat).toEqual(result.lobby.chat);
   });
 
