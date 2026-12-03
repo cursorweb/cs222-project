@@ -82,7 +82,7 @@ export interface MultiplayerSession extends GameSession {
   joinLobby(code: string): void;
   takeSeat(seatId: number): void;
   setPlayerCount(playerCount: ChinesePlayerCount): void;
-  /** Recent chat, oldest first (players' messages and reactions). */
+  /** Recent chat messages, oldest first. Reactions are transient and never logged. */
   chat: ChatEntry[];
   /** Reactions to animate right now, from players and spectators. */
   reactions: LiveReaction[];

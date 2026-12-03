@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChatPanel } from "./components/ChatPanel";
 import { ChineseBoard } from "./components/ChineseBoard";
+import { EmoteButton } from "./components/EmoteButton";
 import { GameHeader } from "./components/GameHeader";
 import { GameStage } from "./components/GameStage";
 import { LobbyDialog } from "./components/LobbyDialog";
@@ -13,11 +14,16 @@ import { applyTheme, readStoredTheme, type ThemeId } from "./theme";
 export function App() {
   const [theme, setTheme] = useState<ThemeId>(readStoredTheme);
   const [showLobbyDialog, setShowLobbyDialog] = useState(false);
+  // Start expanded on wide screens; small screens collapse the chat to the emote dock.
+  const [chatOpen, setChatOpen] = useState(
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 900px)").matches,
+  );
 
   const local = useLocalGame();
   const online = useMultiplayer(local.selectedGame, local.playerCount);
   const session = online.active ? online : local;
   const spectating = online.active && online.lobby !== null && online.you === null;
+  const inGame = online.active && online.lobby !== null && !session.showLobby;
 
   useEffect(() => {
     applyTheme(theme);
@@ -65,6 +71,9 @@ export function App() {
           onLeave={online.onLeave}
           onTakeSeat={online.takeSeat}
           onSetPlayerCount={online.setPlayerCount}
+          chat={online.chat}
+          canChat={online.canChat}
+          onChat={online.sendChat}
         />
       ) : (
         <GameStage
@@ -100,15 +109,21 @@ export function App() {
           setShowLobbyDialog(false);
         }}
       />
-      {online.active && online.lobby && (
-        <ChatPanel
-          entries={online.chat}
-          youSeatId={online.you?.id ?? null}
-          canChat={online.canChat}
-          canReact={online.canReact}
-          onSend={online.sendChat}
-          onReact={online.sendReaction}
-        />
+      {inGame && (
+        <>
+          <EmoteButton
+            onReact={online.sendReaction}
+            onOpenChat={chatOpen ? undefined : () => setChatOpen(true)}
+          />
+          <ChatPanel
+            open={chatOpen}
+            onMinimize={() => setChatOpen(false)}
+            entries={online.chat}
+            youSeatId={online.you?.id ?? null}
+            canChat={online.canChat}
+            onSend={online.sendChat}
+          />
+        </>
       )}
     </main>
   );

@@ -71,7 +71,7 @@ describe("chat messages", () => {
     const result = reduceLobby(lobby, { type: "chat", token: HOST, text: " gl hf " }, OPTIONS);
     expect(result.errors).toEqual([]);
     expect(result.lobby.chat).toEqual([
-      { id: 0, at: OPTIONS.now, seatId: 0, color: "light", name: "Emir", kind: "text", text: "gl hf" },
+      { id: 0, at: OPTIONS.now, seatId: 0, color: "light", name: "Emir", text: "gl hf" },
     ]);
     expect(publicView(result.lobby).chat).toEqual(result.lobby.chat);
   });
@@ -123,14 +123,14 @@ describe("chat messages", () => {
 });
 
 describe("reactions", () => {
-  test("a player's reaction is logged and broadcast for their seat", () => {
+  test("a player's reaction is broadcast for their seat but never logged", () => {
     const result = reduceLobby(fullLobby(), { type: "react", token: GUEST, reaction: "🎉" }, OPTIONS);
-    expect(result.changed).toBe(true);
+    expect(result.changed).toBe(false);
     expect(result.events).toEqual([{ type: "reaction", reaction: "🎉", seatId: 1 }]);
-    expect(result.lobby.chat).toMatchObject([{ seatId: 1, color: "dark", kind: "reaction", text: "🎉" }]);
+    expect(result.lobby.chat).toEqual([]);
   });
 
-  test("a spectator's reaction is broadcast but not logged", () => {
+  test("a spectator's reaction is broadcast but not attributed to a seat", () => {
     const lobby = fullLobby();
     const result = reduceLobby(lobby, { type: "react", token: SPECTATOR, reaction: "😮" }, OPTIONS);
     expect(result.changed).toBe(false);

@@ -9,14 +9,13 @@ export const CHAT_MAX_LENGTH = 200;
 /** How many chat entries a lobby keeps; older ones drop off. */
 export const CHAT_HISTORY_LIMIT = 50;
 
-/** A logged chat line: a seated player's message or reaction. Spectator reactions are never logged. */
+/** A logged chat message from a seated player. Reactions are transient popups, never logged. */
 export interface ChatEntry {
   id: number;
   at: number;
   seatId: number;
   color: AnyPlayerColor;
   name?: string;
-  kind: "text" | "reaction";
   text: string;
 }
 

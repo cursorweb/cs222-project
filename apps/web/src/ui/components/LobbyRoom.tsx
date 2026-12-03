@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Check, Copy, Link2, LogOut, Play, Shield } from "lucide-react";
 import { CHINESE_PLAYER_COUNTS, type ChinesePlayerCount } from "@arcade/games";
-import type { LobbyView, SeatView } from "@arcade/multiplayer";
+import type { ChatEntry, LobbyView, SeatView } from "@arcade/multiplayer";
 import { lobbyLink } from "../../net/config";
 import { playerName } from "../shared";
+import { ChatBox } from "./ChatBox";
 import { MARBLE_STYLES } from "./PlayerCard";
 
 interface LobbyRoomProps {
@@ -16,6 +17,9 @@ interface LobbyRoomProps {
   onLeave(): void;
   onTakeSeat(seatId: number): void;
   onSetPlayerCount(playerCount: ChinesePlayerCount): void;
+  chat: ChatEntry[];
+  canChat: boolean;
+  onChat(text: string): void;
 }
 
 export function LobbyRoom({
@@ -28,6 +32,9 @@ export function LobbyRoom({
   onLeave,
   onTakeSeat,
   onSetPlayerCount,
+  chat,
+  canChat,
+  onChat,
 }: LobbyRoomProps) {
   const [copied, setCopied] = useState(false);
 
@@ -165,6 +172,16 @@ export function LobbyRoom({
             )}
           </div>
         ))}
+      </div>
+
+      <div className="glass-blur flex h-64 flex-col overflow-hidden rounded-[18px] border border-player-border bg-(image:--player-surface)">
+        <ChatBox
+          title="Lobby chat"
+          entries={chat}
+          youSeatId={you?.id ?? null}
+          canChat={canChat}
+          onSend={onChat}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-2">

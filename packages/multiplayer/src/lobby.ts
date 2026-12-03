@@ -514,9 +514,9 @@ function handleEndTurn(
 }
 
 /** Appends a chat entry for `seat`, keeping only the newest CHAT_HISTORY_LIMIT. */
-function appendChat(next: Lobby, seat: Seat, kind: ChatEntry["kind"], text: string, now: number): void {
+function appendChat(next: Lobby, seat: Seat, text: string, now: number): void {
   const id = next.nextChatId ?? 0;
-  const entry: ChatEntry = { id, at: now, seatId: seat.id, color: seat.color, kind, text };
+  const entry: ChatEntry = { id, at: now, seatId: seat.id, color: seat.color, text };
   if (seat.name !== undefined) entry.name = seat.name;
   next.chat = [...(next.chat ?? []), entry].slice(-CHAT_HISTORY_LIMIT);
   next.nextChatId = id + 1;
@@ -538,34 +538,24 @@ function handleChat(
     return reject(lobby, "invalid-chat", "Messages must be 1 to 200 characters", action.token);
   }
   const next = cloneLobby(lobby);
-  appendChat(next, seatById(next, seat.id) as Seat, "text", text, now);
+  appendChat(next, seatById(next, seat.id) as Seat, text, now);
   return accept(touch(next, now, ttlMs));
 }
 
 /**
- * Anyone connected can react. Every reaction is broadcast as an event so it can
- * pop up on screen; only seated players' reactions are also logged, so
- * spectators can't flood the chat.
+ * Anyone connected can react. Reactions are transient popups, never chat lines,
+ * so they are only broadcast as an event and never touch lobby state.
  */
 function handleReact(
   lobby: Lobby,
   action: Extract<LobbyAction, { type: "react" }>,
-  now: number,
-  ttlMs: number,
 ): ReduceResult {
   if (!isReaction(action.reaction)) {
     return reject(lobby, "invalid-chat", "Unknown reaction", action.token);
   }
   const seat = seatForToken(lobby, action.token);
-  if (!seat || !seat.connected) {
-    return { lobby, errors: [], changed: false, events: [{ type: "reaction", reaction: action.reaction, seatId: null }] };
-  }
-  const next = cloneLobby(lobby);
-  appendChat(next, seatById(next, seat.id) as Seat, "reaction", action.reaction, now);
-  return {
-    ...accept(touch(next, now, ttlMs)),
-    events: [{ type: "reaction", reaction: action.reaction, seatId: seat.id }],
-  };
+  const seatId = seat && seat.connected ? seat.id : null;
+  return { lobby, errors: [], changed: false, events: [{ type: "reaction", reaction: action.reaction, seatId }] };
 }
 
 function handleAddBot(
@@ -604,7 +594,7 @@ export function reduceLobby(lobby: Lobby, action: LobbyAction, options: ReduceOp
     case "chat":
       return handleChat(lobby, action, now, ttlMs);
     case "react":
-      return handleReact(lobby, action, now, ttlMs);
+      return handleReact(lobby, action);
     default:
       return reject(lobby, "invalid-message", "Unknown lobby message");
   }
