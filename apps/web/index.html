@@ -7,6 +7,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>Checkers</title>
+    <script>
+      // Apply the saved theme before first paint so non-dark themes don't flash dark first.
+      try {
+        var theme = localStorage.getItem("arcade-theme");
+        if (["dark", "light", "glass", "uiuc"].indexOf(theme) !== -1) document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    </script>
   </head>
   <body class="min-w-80 min-h-screen bg-[image:var(--page-background)] bg-fixed font-sans text-ink antialiased">
     <div id="root"></div>

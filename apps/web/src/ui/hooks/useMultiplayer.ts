@@ -58,7 +58,8 @@ type Connection = "connecting" | "reconnecting" | "connected" | "error";
 export interface MultiplayerSession extends GameSession {
   active: boolean;
   error: string | null;
-  createLobby(game: GameType, playerCount: ChinesePlayerCount): Promise<void>;
+  /** Resolves to false (with `error` set) if the lobby could not be created. */
+  createLobby(game: GameType, playerCount: ChinesePlayerCount): Promise<boolean>;
   joinLobby(code: string): void;
   takeSeat(seatId: number): void;
   setPlayerCount(playerCount: ChinesePlayerCount): void;
@@ -66,6 +67,7 @@ export interface MultiplayerSession extends GameSession {
 
 function toPlayerSeat(seat: SeatView): PlayerSeat {
   return {
+    id: seat.id,
     color: seat.color,
     occupied: seat.occupied,
     connected: seat.connected,
@@ -74,6 +76,25 @@ function toPlayerSeat(seat: SeatView): PlayerSeat {
     name: seat.name,
   };
 }
+
+/**
+ * Asks the server whether a lobby exists. Browsers hide the HTTP status of a
+ * failed WebSocket handshake, so without this a bad or expired code would just
+ * look like a dropped connection and be retried forever. Returns null when the
+ * server can't be reached, so the normal reconnect backoff still applies.
+ */
+async function lobbyExists(code: string): Promise<boolean | null> {
+  try {
+    const response = await fetch(apiUrl(`/lobbies/${code}`));
+    if (response.status === 404) return false;
+    return response.ok ? true : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How long a server error stays on screen if nothing else clears it. */
+const ERROR_DISMISS_MS = 6000;
 
 function pieceOwner(piece: string | null | undefined): PlayerColor | null {
   if (piece === "d" || piece === "D") return "dark";
@@ -132,8 +153,30 @@ export function useMultiplayer(
     socketRef.current?.close(1000, "Reconnecting");
     socketRef.current = null;
 
-    const open = () => {
+    /** Stops for good: the lobby is gone, so reconnecting can never succeed. */
+    const giveUp = (message: string) => {
       if (generation !== generationRef.current) return;
+      codeRef.current = null; // onclose checks this and will not reconnect
+      forgetToken(code);
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      socketRef.current?.close(1000, "Lobby unavailable");
+      socketRef.current = null;
+      setLobby(null);
+      setConnection("error");
+      setError(message);
+    };
+
+    const open = async () => {
+      if (generation !== generationRef.current) return;
+      const exists = await lobbyExists(code);
+      if (generation !== generationRef.current) return;
+      if (exists === false) {
+        giveUp("This lobby doesn't exist or has expired.");
+        return;
+      }
       const socket = new WebSocket(wsUrl(code, token));
       socketRef.current = socket;
 
@@ -154,11 +197,13 @@ export function useMultiplayer(
           return;
         }
         if (message.type === "error") {
-          setError(message.message);
           if (message.code === "lobby-expired") {
-            setConnection("error");
-            setLobby(null);
+            giveUp("This lobby has expired.");
+            return;
           }
+          // Joining a full lobby makes you a spectator; the game screen says so.
+          if (message.code === "lobby-full") return;
+          setError(message.message);
           return;
         }
         setLobby(message.lobby);
@@ -175,12 +220,12 @@ export function useMultiplayer(
         backoffRef.current = Math.min(delay * 2, 5000);
         reconnectTimerRef.current = window.setTimeout(() => {
           reconnectTimerRef.current = null;
-          open();
+          void open();
         }, delay);
       };
     };
 
-    open();
+    void open();
   }, []);
 
   useEffect(() => {
@@ -228,6 +273,8 @@ export function useMultiplayer(
     if (lastVersionRef.current === lobby.version) return;
     const previousVersion = lastVersionRef.current;
     lastVersionRef.current = lobby.version;
+    // A rejected action's error is stale once the game has moved on.
+    if (previousVersion !== null) setError(null);
     setWesternSelected(null);
     setChineseSelected(null);
     if (lobby.state?.type === "western-checkers" && lobby.state.continuation) {
@@ -263,6 +310,15 @@ export function useMultiplayer(
       lastMoveTimerRef.current = null;
     }, 250);
   }, [lobby, authoritativeState, displayState, displayVersion, lastPlayerCount]);
+
+  // ...and is dismissed after a few seconds otherwise. Errors shown before you
+  // are in a lobby (create/join failures) stay until you act on them.
+  const inLobby = lobby !== null;
+  useEffect(() => {
+    if (!error || !inLobby) return;
+    const timer = window.setTimeout(() => setError(null), ERROR_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [error, inLobby]);
 
   function send(message: ClientMessage) {
     if (socketRef.current?.readyState !== 1) return;
@@ -330,8 +386,14 @@ export function useMultiplayer(
         const created = (await response.json()) as { code: string; token: string; lobby: LobbyView };
         setLobbyCode(created.code);
         connect(created.code, created.token);
+        return true;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not create lobby");
+        // A network failure (e.g. the worker isn't running) is a TypeError with
+        // an unhelpful message, so say what actually went wrong.
+        setError(cause instanceof TypeError
+          ? "Could not reach the game server. Is it running?"
+          : cause instanceof Error ? cause.message : "Could not create lobby");
+        return false;
       }
     })();
   }

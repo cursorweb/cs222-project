@@ -1,6 +1,7 @@
 import { CHINESE_HOLES, getChineseCheckersPlayers, type ChineseCheckersMove, type ChineseCheckersState, type ChinesePlayerColor } from "@arcade/games";
 import { Check } from "lucide-react";
 import { playerName } from "../shared";
+import { PIECE_FILL } from "../pieces";
 
 interface ChineseBoardProps {
   game: ChineseCheckersState;
@@ -42,14 +43,8 @@ function toPercent(point: { x: number; y: number }) {
   };
 }
 
-const MARBLE_STYLES: Record<ChinesePlayerColor, string> = {
-  dark: "border-[#7f303b] bg-[radial-gradient(circle_at_34%_28%,var(--dark-marble-highlight),var(--dark-marble-middle)_48%,var(--dark-marble-shadow)_100%)]",
-  light: "border-[#ffe6e0] bg-[radial-gradient(circle_at_34%_28%,var(--light-marble-highlight),var(--light-marble-middle)_52%,var(--light-marble-shadow)_100%)]",
-  red: "border-[#ff9ca7] bg-[radial-gradient(circle_at_34%_28%,#ff8491,#cb354d_52%,#67101e_100%)]",
-  blue: "border-[#a4dbfa] bg-[radial-gradient(circle_at_34%_28%,#78c5f5,#277fc2_52%,#12345e_100%)]",
-  green: "border-[#a7edc5] bg-[radial-gradient(circle_at_34%_28%,#81e5ae,#2d9b65_52%,#123f2c_100%)]",
-  yellow: "border-[#fff0a9] bg-[radial-gradient(circle_at_34%_28%,#ffe98a,#d29a27_52%,#71430c_100%)]",
-};
+/** Marbles use the shared, themed piece colors (holes supply the depth, so no shadow). */
+const MARBLE_STYLES: Record<ChinesePlayerColor, string> = PIECE_FILL;
 
 const HOME_STYLES: Record<ChinesePlayerColor, string> = {
   dark: "bg-[#5a171f]/72",

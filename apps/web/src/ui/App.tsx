@@ -7,20 +7,20 @@ import { LobbyRoom } from "./components/LobbyRoom";
 import { WesternBoard } from "./components/WesternBoard";
 import { useLocalGame } from "./hooks/useLocalGame";
 import { useMultiplayer } from "./hooks/useMultiplayer";
+import { applyTheme, readStoredTheme, type ThemeId } from "./theme";
 
 export function App() {
-  const [isLightMode, setIsLightMode] = useState(() => localStorage.getItem("arcade-theme") === "light");
+  const [theme, setTheme] = useState<ThemeId>(readStoredTheme);
   const [showLobbyDialog, setShowLobbyDialog] = useState(false);
 
   const local = useLocalGame();
   const online = useMultiplayer(local.selectedGame, local.playerCount);
   const session = online.active ? online : local;
+  const spectating = online.active && online.lobby !== null && online.you === null;
 
   useEffect(() => {
-    const theme = isLightMode ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("arcade-theme", theme);
-  }, [isLightMode]);
+    applyTheme(theme);
+  }, [theme]);
 
   const board = session.state.type === "western-checkers" ? (
     <WesternBoard
@@ -47,8 +47,8 @@ export function App() {
         onCyclePlayerCount={session.onCyclePlayerCount}
         canSelectGame={session.canSelectGame}
         canChangePlayerCount={session.canChangePlayerCount}
-        isLightMode={isLightMode}
-        onToggleTheme={() => setIsLightMode((value) => !value)}
+        theme={theme}
+        onSelectTheme={setTheme}
         onOpenMultiplayer={() => setShowLobbyDialog(true)}
         inLobby={online.active}
       />
@@ -73,8 +73,11 @@ export function App() {
           onNewGame={session.onNewGame}
           newGameLabel={session.mode === "online" ? "Restart game" : "New game"}
           newGameDisabled={session.mode === "online" && !session.canRestart}
-          onLeave={session.mode === "online" && !session.you?.isHost ? session.onLeave : undefined}
+          onLeave={session.mode === "online" ? session.onLeave : undefined}
+          leavingHost={Boolean(session.you?.isHost)}
           notice={session.notice}
+          spectating={spectating}
+          onTakeSeat={spectating ? online.takeSeat : undefined}
         >
           {board}
         </GameStage>
@@ -87,8 +90,8 @@ export function App() {
         playerCount={local.playerCount}
         error={online.error}
         onCreate={async (game, playerCount) => {
-          await online.createLobby(game, playerCount);
-          setShowLobbyDialog(false);
+          // Keep the dialog open on failure so its error message is visible.
+          if (await online.createLobby(game, playerCount)) setShowLobbyDialog(false);
         }}
         onJoin={(code) => {
           online.joinLobby(code);

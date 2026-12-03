@@ -34,7 +34,7 @@ export function LobbyRoom({
   if (!lobby) {
     return (
       <section className="mx-auto grid w-full max-w-lg flex-1 place-items-center pb-8">
-        <div className="grid w-full gap-4 rounded-[22px] border border-player-border bg-(image:--player-surface) p-6 text-center">
+        <div className="glass-blur grid w-full gap-4 rounded-[22px] border border-player-border bg-(image:--player-surface) p-6 text-center">
           <h2 className="text-lg font-semibold">{connecting ? "Connecting to lobby…" : "Lobby unavailable"}</h2>
           {error && <p className="text-sm text-winner-text">{error}</p>}
           <button
@@ -75,7 +75,7 @@ export function LobbyRoom({
         </p>
       </div>
 
-      <div className="grid gap-2 rounded-[18px] border border-player-border bg-(image:--player-surface) p-4">
+      <div className="glass-blur grid gap-2 rounded-[18px] border border-player-border bg-(image:--player-surface) p-4">
         <span className="flex items-center gap-2 font-mono text-[10px] font-medium tracking-[0.14em] text-muted uppercase">
           <Link2 className="size-3.5 fill-none stroke-current stroke-[1.8]" aria-hidden="true" />
           Invite link · code {lobby.code}
@@ -137,7 +137,7 @@ export function LobbyRoom({
         {lobby.seats.map((seat) => (
           <div
             key={seat.id}
-            className={`flex items-center gap-3 rounded-2xl border bg-(image:--player-surface) px-4 py-3 ${seat.isYou ? "border-player-active-border" : "border-player-border"
+            className={`glass-blur flex items-center gap-3 rounded-2xl border bg-(image:--player-surface) px-4 py-3 ${seat.isYou ? "border-player-active-border" : "border-player-border"
               }${seat.occupied && seat.connected ? "" : " opacity-65"}`}
           >
             <span className={`size-8 shrink-0 rounded-full border-2 ${MARBLE_STYLES[seat.color]}${seat.occupied ? "" : " grayscale"}`} aria-hidden="true" />
@@ -151,7 +151,9 @@ export function LobbyRoom({
                 {!seat.occupied ? "Vacant" : seat.connected ? "Ready" : "Disconnected"}
               </small>
             </div>
-            {!seat.occupied && (
+            {/* Seated players can switch to a vacant seat; a viewer without a seat can
+                also take over one whose player disconnected (e.g. closed their tab). */}
+            {(!seat.occupied || (!you && !seat.connected)) && (
               <button
                 type="button"
                 className="ml-auto shrink-0 cursor-pointer rounded-full border border-control-border bg-control-surface px-3 py-1.5 text-[11px] font-medium text-muted transition-colors hover:border-accent-deep hover:text-ink"
