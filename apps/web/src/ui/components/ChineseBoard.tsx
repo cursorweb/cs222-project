@@ -1,7 +1,13 @@
 import { CHINESE_HOLES, getChineseCheckersPlayers, type ChineseCheckersMove, type ChineseCheckersState, type ChinesePlayerColor } from "@arcade/games";
 import { Check } from "lucide-react";
+import woodTexture from "../../assets/chinese-checkers/wood-grain.jpg";
+import marbleBlue from "../../assets/chinese-checkers/marble-blue.png";
+import marbleDark from "../../assets/chinese-checkers/marble-dark.png";
+import marbleGreen from "../../assets/chinese-checkers/marble-green.png";
+import marbleLight from "../../assets/chinese-checkers/marble-light.png";
+import marbleRed from "../../assets/chinese-checkers/marble-red.png";
+import marbleYellow from "../../assets/chinese-checkers/marble-yellow.png";
 import { playerName } from "../shared";
-import { PIECE_FILL } from "../pieces";
 
 interface ChineseBoardProps {
   game: ChineseCheckersState;
@@ -31,8 +37,9 @@ const VIEW_MIN_X = CHINESE_BOUNDS.minX - PADDING;
 const VIEW_MIN_Y = CHINESE_BOUNDS.minY - PADDING;
 const VIEW_W = CHINESE_BOUNDS.maxX - CHINESE_BOUNDS.minX + PADDING * 2;
 const VIEW_H = CHINESE_BOUNDS.maxY - CHINESE_BOUNDS.minY + PADDING * 2;
-const HOLE_R = 0.48;
+const HOLE_R = 0.4;
 const HOME_R = 0.52;
+const BOARD_CLIP_PATH = "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)";
 
 function toPercent(point: { x: number; y: number }) {
   return {
@@ -43,8 +50,15 @@ function toPercent(point: { x: number; y: number }) {
   };
 }
 
-/** Marbles use the shared, themed piece colors (holes supply the depth, so no shadow). */
-const MARBLE_STYLES: Record<ChinesePlayerColor, string> = PIECE_FILL;
+/** Transparent marble sprites are shared by local and realtime Chinese Checkers boards. */
+const MARBLE_IMAGES: Record<ChinesePlayerColor, string> = {
+  dark: marbleDark,
+  light: marbleLight,
+  red: marbleRed,
+  blue: marbleBlue,
+  green: marbleGreen,
+  yellow: marbleYellow,
+};
 
 const HOME_STYLES: Record<ChinesePlayerColor, string> = {
   dark: "bg-[#5a171f]/72",
@@ -131,8 +145,11 @@ function ChineseHole({
       )}
 
       {piece && (
-        <span
-          className={`relative z-1 block size-[83%] rounded-full border-[1.5px] transition-[filter] duration-150 ease-out group-hover/hole:brightness-[1.15] motion-reduce:transition-none ${MARBLE_STYLES[piece]}`}
+        <img
+          src={MARBLE_IMAGES[piece]}
+          alt=""
+          draggable={false}
+          className="pointer-events-none relative z-1 block size-[120%] object-contain transition-[filter,transform] duration-150 ease-out group-hover/hole:scale-[1.04] group-hover/hole:brightness-110 motion-reduce:transition-none"
           aria-hidden="true"
         />
       )}
@@ -165,6 +182,16 @@ export function ChineseBoard({ game, selected, targets, onHole }: ChineseBoardPr
       role="grid"
       aria-label="Chinese checkers board"
     >
+      <span
+        className="pointer-events-none absolute inset-0 bg-[#c59d69] shadow-[inset_0_0_0_2px_rgba(92,55,30,0.26)]"
+        style={{
+          clipPath: BOARD_CLIP_PATH,
+          backgroundImage: `url(${woodTexture})`,
+          backgroundRepeat: "repeat",
+          backgroundSize: "180px 180px",
+        }}
+        aria-hidden="true"
+      />
       {CHINESE_HOLES.map((hole) => {
         const point = CHINESE_POINTS[hole.id];
         const piece = game.board[hole.id];
