@@ -42,7 +42,9 @@ In the waiting room you can pick any vacant seat ("Switch here") instead of taki
 
 The `/api` prefix exists only in development, where Vite proxies `/api/*` to the Worker and strips it. A deployed client talks to the Worker directly at `/lobbies` and `/ws` — never `/api/lobbies`.
 
-Clients send `join` (optionally with a `seatId`, which may name a vacant seat or one whose player has disconnected), `move`, `end-turn` (stop a Chinese Checkers jump chain), `start`, `restart`, `leave`, `claim-host`, and `set-player-count` (host-only, waiting Chinese lobbies) messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version, and broadcasts a per-recipient snapshot. Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
+Clients send `join` (optionally with a `seatId`, which may name a vacant seat or one whose player has disconnected), `move`, `end-turn` (stop a Chinese Checkers jump chain), `start`, `restart`, `leave`, `claim-host`, `set-player-count` (host-only, waiting Chinese lobbies), `chat`, and `react` messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version for game changes, and broadcasts a per-recipient snapshot.
+
+**Chat:** seated players can send messages (up to 200 characters) and quick reactions; spectators can only react. Lobbies keep the last 50 chat entries in the snapshot's `chat` list. Reactions are also pushed immediately as `{ type: "reaction", reaction, seatId }` events (`seatId` is `null` for spectators, whose reactions are not logged). Chat never changes `version`, and each connection is rate-limited (5 messages per 5 s, 6 reactions per 3 s). Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
 
 ## Commands
 

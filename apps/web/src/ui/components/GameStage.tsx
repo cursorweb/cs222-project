@@ -20,6 +20,8 @@ interface GameStageProps {
   spectating?: boolean;
   /** Lets a spectator take an open seat or one whose player disconnected. */
   onTakeSeat?: (seatId: number) => void;
+  /** Reactions on screen now; players' pop over their card, spectators' float over the board. */
+  reactions?: readonly { key: number; reaction: string; seatId: number | null }[];
   children: ReactNode;
 }
 
@@ -35,6 +37,7 @@ export function GameStage({
   notice,
   spectating = false,
   onTakeSeat,
+  reactions = [],
   children,
 }: GameStageProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -55,8 +58,14 @@ export function GameStage({
       isHost={seat.isHost}
       connected={seat.connected}
       onTakeSeat={spectating && onTakeSeat && !seat.connected ? () => onTakeSeat(seat.id) : undefined}
+      reaction={latestReaction(seat.id)}
     />
   );
+  function latestReaction(seatId: number) {
+    const latest = reactions.filter((entry) => entry.seatId === seatId).at(-1);
+    return latest ? { key: latest.key, emoji: latest.reaction } : undefined;
+  }
+  const spectatorReactions = reactions.filter((entry) => entry.seatId === null);
   const canTakeASeat = players.some((seat) => !seat.connected);
 
   return (
@@ -74,7 +83,21 @@ export function GameStage({
               : "You're watching. Every seat is taken."}
           </p>
         )}
-        <div className="w-full max-w-140">{children}</div>
+        <div className="relative w-full max-w-140">
+          {children}
+          {/* Spectator reactions drift up over the board like stream reactions. */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            {spectatorReactions.map((entry) => (
+              <span
+                key={entry.key}
+                className="absolute bottom-2 text-3xl animate-reaction-float motion-reduce:animate-none"
+                style={{ left: `${12 + ((entry.key * 37) % 76)}%` }}
+              >
+                {entry.reaction}
+              </span>
+            ))}
+          </div>
+        </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <button
             className="glass-blur inline-flex cursor-pointer items-center gap-2 rounded-full border border-new-game-border bg-(image:--new-game-surface) px-4 py-2.5 text-xs font-medium tracking-[0.01em] text-new-game-text shadow-new-game transition-[border-color,color,transform,box-shadow] duration-200 hover:-translate-y-px hover:border-new-game-hover-border hover:text-new-game-hover-text hover:shadow-new-game-hover motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"

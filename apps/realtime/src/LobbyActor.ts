@@ -1,5 +1,8 @@
 import {
+  CHAT_RATE_LIMIT,
   DEFAULT_TTL_MS,
+  REACTION_RATE_LIMIT,
+  allowRate,
   createLobby,
   isClientMessage,
   isCreateLobbyRequest,
@@ -35,6 +38,14 @@ export class LobbyActor implements DurableObject {
   private code = "?";
   private loaded = false;
   private readonly sessions = new Map<WebSocket, SeatToken>();
+  /** Recent chat/reaction timestamps per socket, for rate limiting. Not persisted. */
+  private readonly rates = new Map<WebSocket, { chat: number[]; react: number[] }>();
+  /** Alarm time we last scheduled, so rapid moves don't re-arm storage every time. */
+  private alarmAt = 0;
+  /** Newest lobby waiting to be written; coalesces bursts into one storage write. */
+  private pendingPersist: Lobby | null = null;
+  private persistRunning = false;
+  private disposed = false;
 
   constructor(private readonly state: DurableObjectState, private readonly env: Env) { }
 
@@ -64,6 +75,10 @@ export class LobbyActor implements DurableObject {
 
   private async init(request: Request): Promise<Response> {
     if (this.lobby) return new Response("Lobby already exists", { status: 409 });
+    // The same instance can be reused after an expired lobby was cleared.
+    this.disposed = false;
+    this.alarmAt = 0;
+    this.pendingPersist = null;
     let body: InitRequest;
     try {
       body = (await request.json()) as InitRequest;
@@ -149,11 +164,16 @@ export class LobbyActor implements DurableObject {
         this.sendError(socket, "token-mismatch", "Message token does not match this connection");
         return;
       }
+      if ((message.type === "chat" || message.type === "react") && !this.allowChat(socket, message.type)) {
+        this.sendError(socket, "rate-limited", "You're sending messages too fast. Wait a moment.");
+        return;
+      }
       this.dispatch(socket, token, message);
     });
 
     socket.addEventListener("close", () => {
       this.sessions.delete(socket);
+      this.rates.delete(socket);
       log("info", this.code, "disconnect", {
         token: shortToken(token),
         lobby: this.lobby?.code,
@@ -165,6 +185,15 @@ export class LobbyActor implements DurableObject {
     });
   }
 
+  /** Applies the per-connection rate limit for chat messages or reactions. */
+  private allowChat(socket: WebSocket, kind: "chat" | "react"): boolean {
+    const rates = this.rates.get(socket) ?? { chat: [], react: [] };
+    const { allowed, times } = allowRate(rates[kind], Date.now(), kind === "chat" ? CHAT_RATE_LIMIT : REACTION_RATE_LIMIT);
+    rates[kind] = times;
+    this.rates.set(socket, rates);
+    return allowed;
+  }
+
   private dispatch(origin: WebSocket | null, token: SeatToken, action: LobbyAction): void {
     if (!this.lobby) return;
     const result = reduceLobby(this.lobby, action, { ttlMs: this.ttlMs });
@@ -174,11 +203,10 @@ export class LobbyActor implements DurableObject {
   private applyResult(result: ReduceResult, origin: WebSocket | null, action: LobbyAction): void {
     if (result.changed) {
       this.lobby = result.lobby;
-      void this.persist(result.lobby)
-        .then(() => this.broadcast())
-        .catch((cause) => log("error", this.code, "persist-failed", {
-          message: cause instanceof Error ? cause.message : String(cause),
-        }));
+      // Push first: waiting on storage before broadcasting adds a round trip to
+      // every move. Chat skips the full snapshot and is sent as an event below.
+      if (result.broadcast !== false) this.broadcast();
+      if (result.persist !== false) this.queuePersist(result.lobby);
     }
 
     for (const error of result.errors) {
@@ -199,6 +227,18 @@ export class LobbyActor implements DurableObject {
       if (recipients.length === 0 && origin) this.sendError(origin, error.code, error.message);
     }
 
+    // Events (reactions) go out right away; they don't wait for storage.
+    for (const event of result.events ?? []) {
+      for (const socket of this.sessions.keys()) {
+        if (socket.readyState !== 1) continue;
+        try {
+          this.send(socket, event);
+        } catch {
+          // The close listener will clean up dead sockets.
+        }
+      }
+    }
+
     if (result.changed && action.type === "leave") {
       for (const [socket, sessionToken] of this.sessions) {
         if (sessionToken === action.token) socket.close(1000, "Left lobby");
@@ -206,9 +246,46 @@ export class LobbyActor implements DurableObject {
     }
   }
 
+  /** Queues a durable write without blocking the message that caused it. */
+  private queuePersist(lobby: Lobby): void {
+    this.pendingPersist = lobby;
+    void this.flushPersist();
+  }
+
+  private async flushPersist(): Promise<void> {
+    if (this.persistRunning) return;
+    this.persistRunning = true;
+    try {
+      // If more actions land while a write is in flight, they collapse into the
+      // latest snapshot instead of each forcing their own storage round trip.
+      while (this.pendingPersist && !this.disposed) {
+        const lobby = this.pendingPersist;
+        this.pendingPersist = null;
+        try {
+          await this.persist(lobby);
+        } catch (cause) {
+          log("error", this.code, "persist-failed", {
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+        }
+      }
+    } finally {
+      this.persistRunning = false;
+    }
+  }
+
   private async persist(lobby: Lobby): Promise<void> {
-    await this.state.storage.put("lobby", lobby);
-    await this.state.storage.setAlarm(lobby.expiresAt);
+    if (this.disposed) return;
+    // Chat is intentionally ephemeral, so it never reaches durable storage.
+    const durable: Lobby = { ...lobby };
+    delete durable.chat;
+    delete durable.nextChatId;
+    await this.state.storage.put("lobby", durable);
+    // Re-arming the alarm on every action is an extra storage write for no gain.
+    if (Math.abs(lobby.expiresAt - this.alarmAt) >= 60_000) {
+      await this.state.storage.setAlarm(lobby.expiresAt);
+      this.alarmAt = lobby.expiresAt;
+    }
   }
 
   private sendSnapshot(socket: WebSocket, token: SeatToken): void {
@@ -245,6 +322,9 @@ export class LobbyActor implements DurableObject {
       }
     }
     this.sessions.clear();
+    this.rates.clear();
+    this.disposed = true;
+    this.pendingPersist = null;
     await this.state.storage.deleteAll();
     this.lobby = null;
   }
