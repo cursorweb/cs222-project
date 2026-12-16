@@ -22,7 +22,7 @@
         "typecheck": "npm run build:packages && npm run typecheck --workspace @arcade/web && npm run typecheck --workspace @arcade/games && npm run typecheck --workspace @arcade/multiplayer && npm run typecheck --workspace @arcade/realtime",
         "deploy:worker": "npm run deploy --workspace @arcade/realtime",
         "predeploy:web": "npm run build:packages && npm run build --workspace @arcade/web",
-        "deploy:web": "wrangler pages deploy apps/web/dist --project-name arcade-web",
+        "deploy:web": "wrangler pages deploy apps/web/dist --project-name arcade-web --branch main",
         "deploy:preview:worker": "npm run build:packages && wrangler deploy --cwd apps/realtime --name arcade-realtime-dev",
         "build:preview": "npm run build:packages && npm run typecheck --workspace @arcade/web && vite build apps/web --mode preview",
         "deploy:preview:web": "npm run build:preview && wrangler pages deploy apps/web/dist --project-name arcade-web --branch preview",
