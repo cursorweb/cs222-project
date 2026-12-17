@@ -1,72 +1,155 @@
 # Arcade.io
 
-TypeScript monorepo for two turn-based board games: Western Checkers and Chinese Checkers. Play locally hot-seat, or create an invite link and play online through a Cloudflare Worker with authoritative state.
+Arcade.io is a browser-based platform for playing two turn-based board games: **Western Checkers** (draughts) and **Chinese Checkers**. You can play hot-seat on one device, or create an invite link and play online with friends. In online games, a Cloudflare Worker holds the authoritative game state and checks every move.
 
-## Structure
+**Live demo:** https://arcade-web-1kh.pages.dev
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [How to play](#how-to-play)
+- [Server API](#server-api)
+- [Development commands](#development-commands)
+- [Deployment](#deployment)
+- [Current state](#current-state)
+- [Known limitations](#known-limitations)
+- [Team](#team)
+
+---
+
+## Features
+
+- **Two games**
+  - **Western Checkers:** 2 players, compulsory captures, multi-jumps, kings, and win detection.
+  - **Chinese Checkers:** 2, 3, 4 or 6 players on the 121-hole star board, with single steps, chained jumps, and win detection.
+- **Local hot-seat play** with no server required.
+- **Online multiplayer** through shareable invite links (`?lobby=CODE`).
+- **Server-authoritative rules:** clients send intents and the server validates every move, so clients can't cheat.
+- **Lobby management:** pick any vacant seat, reclaim your seat after a disconnect, and (Chinese Checkers) change the player count before the game starts.
+- **Spectators**, with a way for them to take over a seat whose player has disconnected.
+- **In-game chat and quick reactions**, with rate limiting.
+
+## Architecture
+
+Arcade.io is a TypeScript monorepo with four workspaces:
 
 | Path | Responsibility |
 | --- | --- |
-| `apps/web` | React + Vite + Tailwind v4 client. Presentation, input, and the multiplayer session hook. |
-| `apps/realtime` | Cloudflare Worker + Durable Object. Lobby lifecycle, WebSocket sessions, authoritative game state. |
-| `packages/games` | Pure rules and JSON-serializable state for both games. No I/O or framework code. |
-| `packages/multiplayer` | Wire protocol, seat/lobby models, and the pure `reduceLobby()` state machine. |
-| `structure.md` | Ownership boundaries, conventions, and extension points for contributors and AI agents. |
+| `apps/web` | React + Vite + Tailwind v4 client. Handles presentation, input, and the multiplayer session hook. |
+| `apps/realtime` | Cloudflare Worker + Durable Object. Handles the lobby lifecycle, WebSocket sessions, and authoritative game state. |
+| `packages/games` | Pure rules and JSON-serializable state for both games. Contains no I/O or framework code. |
+| `packages/multiplayer` | Wire protocol, seat and lobby models, and the pure `reduceLobby()` state machine. |
 
-See `structure.md` before making changes — it documents which layer owns which decisions.
+```
+ Browser (apps/web)                    Cloudflare (apps/realtime)
+┌───────────────────────┐   HTTP / WS   ┌──────────────────────────────┐
+│ React UI              │──────────────▶│ Worker: /lobbies, /ws         │
+│ useMultiplayer hook   │◀──────────────│ Durable Object (one per lobby)│
+└──────────┬────────────┘   snapshots   └──────────────┬───────────────┘
+           │                                           │
+           └──────────────┬────────────────────────────┘
+                          ▼
+     packages/games (rules)  +  packages/multiplayer (protocol, reduceLobby)
+```
+
+The game rules and lobby logic live in pure, shared packages. The client uses them for local play and the server uses them to validate online play, so both sides always enforce the same rules.
+
+`structure.md` documents ownership boundaries, conventions, and extension points. Read it before making changes.
 
 ## Getting started
 
-Requires Node.js 20 or newer (Node 22+ for the smoke script).
+### Prerequisites
+
+- Node.js 20 or newer (Node 22+ is needed for the smoke-test script)
+- npm
+
+### Install and run
 
 ```sh
 npm install
 npm run dev
 ```
 
-`npm run dev` starts Vite and the Worker together. The Vite dev server proxies `/api` and `/ws` to `http://127.0.0.1:8787`, so the client uses same-origin URLs during development. To run only one side:
+`npm run dev` starts the Vite dev server and the Worker together. Vite proxies `/api` and `/ws` to the Worker at `http://127.0.0.1:8787`, so during development the client uses same-origin URLs.
+
+To run only one side:
 
 ```sh
-npm run dev:web
-npm run dev:worker
+npm run dev:web      # client only (enough for local hot-seat play)
+npm run dev:worker   # Worker only
 ```
 
-Local hot-seat play needs no server. Click **Multiplayer** in the header to create or join an online lobby; the invite link is a URL with `?lobby=CODE`. Your seat token is stored in `sessionStorage`, so refreshing the page reclaims your seat while opening the link in another tab gets a new seat for a new player. Closing the tab loses that token; reopening the link then shows you as a spectator, and you can click **Take seat** on any seat whose player has disconnected (including your old one) to keep playing. A connected player's seat can never be taken, and automatic joins only fill vacant seats.
+To point a local client at a deployed Worker instead, copy `.env.example` to `.env` and set `VITE_REALTIME_URL`. Leave it empty to keep using the dev proxy.
 
-In the waiting room you can pick any vacant seat ("Switch here") instead of taking the first free one. For Chinese Checkers, the host can also change the seat count (2/3/4/6) at any time before starting — growing a 2-player lobby to 6 appends empty colored arms; occupied seats are never removed. The six-arm board caps Chinese Checkers at 6 players.
+## How to play
+
+**Local:** choose a game and take turns on the same device. Light moves first, from the bottom.
+
+**Online:**
+
+1. Click **Multiplayer** in the header, then **Create**.
+2. Share the invite link (a URL ending in `?lobby=CODE`).
+3. In the waiting room, players can click **Switch here** to move to any vacant seat. For Chinese Checkers, the host can change the seat count (2/3/4/6) until the game starts. Growing a lobby adds empty colored arms, and occupied seats are never removed.
+4. The host starts the game.
+
+**Seats and reconnecting:**
+
+- Your seat token is kept in `sessionStorage`. Refreshing the page reclaims your seat. Opening the link in a new tab joins as a new player.
+- If you close the tab, the token is lost and reopening the link makes you a spectator. You can then click **Take seat** on any seat whose player has disconnected, including your old one.
+- A connected player's seat can never be taken, and automatic joins only fill vacant seats.
+
+**Chat:** seated players can send messages (up to 200 characters) and reactions. Spectators can only react.
 
 ## Server API
 
-- `POST /lobbies` with `{ "game": "western-checkers" | "chinese-checkers", "playerCount"?: 2|3|4|6 }` → `{ code, token, lobby }`
-- `GET /lobbies/:code` → public lobby snapshot (no seat tokens)
-- `GET /ws?lobby=CODE&token=TOKEN` → WebSocket for that lobby
+| Method and path | Purpose |
+| --- | --- |
+| `POST /lobbies` with `{ "game": "western-checkers" \| "chinese-checkers", "playerCount"?: 2\|3\|4\|6 }` | Creates a lobby. Returns `{ code, token, lobby }`. |
+| `GET /lobbies/:code` | Returns the public lobby snapshot (no seat tokens). |
+| `GET /ws?lobby=CODE&token=TOKEN` | Opens the WebSocket for that lobby. |
 
-The `/api` prefix exists only in development, where Vite proxies `/api/*` to the Worker and strips it. A deployed client talks to the Worker directly at `/lobbies` and `/ws` — never `/api/lobbies`.
+> The `/api` prefix exists only in development, where Vite strips it before proxying. A deployed client calls `/lobbies` and `/ws` directly, never `/api/lobbies`.
 
-Clients send `join` (optionally with a `seatId`, which may name a vacant seat or one whose player has disconnected), `move`, `end-turn` (stop a Chinese Checkers jump chain), `start`, `restart`, `leave`, `claim-host`, `set-player-count` (host-only, waiting Chinese lobbies), `chat`, and `react` messages. The Durable Object validates every action with `reduceLobby()`/`@arcade/games`, increments the version for game changes, and broadcasts a per-recipient snapshot.
+**Client messages:** `join` (optionally with a `seatId` naming a vacant seat or a disconnected player's seat), `move`, `end-turn` (stops a Chinese Checkers jump chain), `start`, `restart`, `leave`, `claim-host`, `set-player-count` (host only, waiting Chinese Checkers lobbies), `chat`, and `react`.
 
-**Chat:** seated players can send messages (up to 200 characters) and quick reactions; spectators can only react. Lobbies keep the last 50 chat entries in the snapshot's `chat` list. Reactions are also pushed immediately as `{ type: "reaction", reaction, seatId }` events (`seatId` is `null` for spectators, whose reactions are not logged). Chat never changes `version`, and each connection is rate-limited (5 messages per 5 s, 6 reactions per 3 s). Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) via a Durable Object alarm.
+The Durable Object validates every action with `reduceLobby()` and `@arcade/games`, increments the version on game changes, and broadcasts a snapshot tailored to each recipient.
 
-## Commands
+**Chat details:**
+
+- Snapshots keep the last 50 chat entries in their `chat` list.
+- Reactions are also pushed immediately as `{ type: "reaction", reaction, seatId }`. `seatId` is `null` for spectators, and spectator reactions are not logged.
+- Chat never changes `version`.
+- Each connection is rate-limited to 5 messages per 5 seconds and 6 reactions per 3 seconds.
+
+Idle lobbies expire after `LOBBY_TTL_HOURS` (default 24) through a Durable Object alarm.
+
+## Development commands
 
 ```sh
 npm run typecheck
 npm test
 npm run build
-npm run smoke --workspace @arcade/realtime   # with the worker running
+npm run smoke --workspace @arcade/realtime   # with the Worker running
 ```
 
 ## Deployment
 
-Deployment is manual. There are two independent resources:
+Deployment is manual and uses two independent Cloudflare resources:
 
-| Resource | Holds | Production name | Preview name |
+| Resource | Holds | Production | Preview |
 | --- | --- | --- | --- |
-| Cloudflare Worker + Durable Object | Lobby state, WebSocket sessions, move validation | `arcade-realtime` | `arcade-realtime-dev` |
-| Cloudflare Pages site | React client (`apps/web/dist`) | project `arcade-web` | same project, branch `preview` |
+| Worker + Durable Object | Lobby state, WebSocket sessions, move validation | `arcade-realtime` | `arcade-realtime-dev` |
+| Pages site | React client (`apps/web/dist`) | project `arcade-web` | same project, branch `preview` |
 
-`VITE_REALTIME_URL` is baked into the JavaScript at **build time**, so it must be set before `vite build`. The Worker serves `/lobbies` and `/ws`; `/api` is only a Vite dev-proxy prefix.
+Important notes:
 
-Wrangler 4 is a root dev dependency. One-time login if needed: `npx wrangler login`. Free-plan Durable Objects must use SQLite — `apps/realtime/wrangler.toml` already uses `new_sqlite_classes`.
+- `VITE_REALTIME_URL` is baked into the JavaScript at **build time**, so set it before `vite build`.
+- Wrangler 4 is a root dev dependency. Log in once with `npx wrangler login` if needed.
+- Free-plan Durable Objects must use SQLite. `apps/realtime/wrangler.toml` already uses `new_sqlite_classes`.
 
 ### One-time setup
 
@@ -75,58 +158,74 @@ Wrangler 4 is a root dev dependency. One-time login if needed: `npx wrangler log
 npx wrangler pages project create arcade-web --production-branch main
 ```
 
-Pages assigns a **global** `<project>.pages.dev` name. If that name is taken, Cloudflare appends a random suffix — this account got `arcade-web-1kh.pages.dev`, which cannot be renamed. Preview aliases hang off that: `https://preview.arcade-web-1kh.pages.dev`. The `coder100` subdomain belongs to `workers.dev`, so Worker URLs look like `https://arcade-realtime-dev.coder100.workers.dev`.
+Pages names are global. Because `arcade-web` was taken, Cloudflare assigned `arcade-web-1kh.pages.dev`, which can't be renamed. Preview aliases build on it (`https://preview.arcade-web-1kh.pages.dev`). Worker URLs use the account's `workers.dev` subdomain, e.g. `https://arcade-realtime-dev.coder100.workers.dev`.
 
 ### Preview (test a branch safely)
 
-The preview Worker and Pages branch use different names from production, so they cannot overwrite it.
+The preview Worker and Pages branch have different names from production, so they can't overwrite it.
 
-1. Deploy the preview Worker. It prints its URL — copy it:
-
+1. Deploy the preview Worker and copy the URL it prints:
    ```powershell
    npm run deploy:preview:worker
    ```
-
-2. Paste that URL into `apps/web/.env.preview` (only needed once). For this account it is already:
-
+2. Put that URL in `apps/web/.env.preview` (only needed once). For this account it is already:
    ```
    VITE_REALTIME_URL=https://arcade-realtime-dev.coder100.workers.dev
    ```
-
 3. Build against that URL and deploy the Pages preview:
-
    ```powershell
    npm run deploy:preview:web
    ```
+4. Open `https://preview.arcade-web-1kh.pages.dev`, click **Multiplayer → Create**, open the invite link in another browser or incognito window, and test moving and the guest's **Leave game** button.
 
-4. Open `https://preview.arcade-web-1kh.pages.dev`, click **Multiplayer → Create**, open the invite link in another browser/incognito window, and test moving and the guest's **Leave game** button.
+After the first setup, redeploy both with `npm run deploy:preview`. View logs with `npx wrangler tail arcade-realtime-dev`. Build without deploying with `npm run build:preview`.
 
-After the first setup, redeploy both with one command:
-
-```powershell
-npm run deploy:preview
-```
-
-Logs: `npx wrangler tail arcade-realtime-dev`. To rebuild without deploying, use `npm run build:preview`.
-
-To delete the preview: `npx wrangler delete arcade-realtime-dev`, and `npx wrangler pages project delete arcade-web` — only while the project is still preview-only, since deleting the project removes *all* its deployments. The latest deployment of a branch cannot be deleted individually; older ones can via `npx wrangler pages deployment list --project-name arcade-web` and `npx wrangler pages deployment delete <id>`.
+**Removing the preview:** run `npx wrangler delete arcade-realtime-dev`. Only delete the Pages project (`npx wrangler pages project delete arcade-web`) while it is still preview-only, because that removes *all* its deployments. A branch's latest deployment can't be deleted by itself. Older ones can be removed with `npx wrangler pages deployment list --project-name arcade-web` and `npx wrangler pages deployment delete <id>`.
 
 ### Production
 
-Do this only when the branch is ready on `main`. Do **not** run the bare `deploy:worker` / `deploy:web` scripts while testing preview.
+Only deploy production once the branch is merged to `main`. Do **not** run the bare `deploy:worker` / `deploy:web` scripts while testing a preview.
 
 ```powershell
-# Windows PowerShell (same shell as the build):
+# Windows PowerShell (use the same shell for the build):
 $env:VITE_REALTIME_URL = "https://arcade-realtime.coder100.workers.dev"
 npm run deploy:worker
 npm run deploy:web
 ```
 
-Unix equivalent: `export VITE_REALTIME_URL=https://arcade-realtime.coder100.workers.dev`.
+On macOS/Linux, use `export VITE_REALTIME_URL=https://arcade-realtime.coder100.workers.dev`.
 
-Production URLs: `https://arcade-realtime.coder100.workers.dev` and `https://arcade-web-1kh.pages.dev`. Running `npm run deploy:web` after setting the env var builds the client and deploys `apps/web/dist` to the `arcade-web` Pages project. For local overrides, copy `.env.example` to `.env`; leave the variable empty to keep using the Vite dev proxy.
+Production URLs:
 
-## Game status
+- Client: https://arcade-web-1kh.pages.dev
+- Worker: https://arcade-realtime.coder100.workers.dev
 
-- Western Checkers: two players, compulsory captures, multi-jumps, kings, win detection, light moves first from the bottom.
-- Chinese Checkers: 2/3/4/6 players on the 121-hole star board, steps, chained jumps, win detection, light moves first from the bottom. Vacant seats are skipped when advancing turns.
+## Current state
+
+| Area | Status |
+| --- | --- |
+| Western Checkers rules | Complete: compulsory captures, multi-jumps, kings, win detection |
+| Chinese Checkers rules | Complete for 2/3/4/6 players: steps, chained jumps, win detection; vacant seats are skipped when advancing turns |
+| Local hot-seat play | Working |
+| Online lobbies, seats, reconnect, spectators | Working |
+| Chat and reactions | Working |
+| Deployment | Live on Cloudflare (manual deploys) |
+
+## Known limitations
+
+- **No accounts.** Identity is a per-tab seat token in `sessionStorage`. Closing the tab loses it; you can only get back in by taking your old seat while it shows as disconnected.
+- **Lobbies are temporary.** Idle lobbies expire after 24 hours by default, and there is no game history.
+- **Player limits.** Western Checkers is 2 players only. Chinese Checkers is limited to 2, 3, 4 or 6 players by the six-arm board.
+- **Manual deployment.** There is no CI/CD pipeline; deploys are run by hand with Wrangler.
+- **Development-only `/api` prefix.** Deployed clients must call the Worker directly.
+
+## Team
+
+| Name | Primary role | Main contributions |
+| --- | --- | --- |
+| **Jerry** | Frontend | `apps/web`: React board interfaces for both games, the WebSocket client and multiplayer session hook, and reactive UI updates from server snapshots. |
+| **Akshay** | Backend state and persistence | `apps/realtime`: Durable Object storage (SQLite-backed) for authoritative lobby and game state, and idle-lobby expiry through Durable Object alarms. |
+| **Ben** | Sessions and player identity | `packages/multiplayer`: seat tokens, reconnecting and reclaiming seats, spectators, host claiming, and the `reduceLobby()` lobby state machine. |
+| **Emir** | UX and interface design | Interface layouts, the waiting-room and seat-selection flow, and the early interaction prototype used to judge how complex the build would be. |
+
+The original plan used Socket.io, a Supabase (PostgreSQL) database for move history, and full user accounts. During development the team moved to Cloudflare Workers with Durable Objects. That gave native WebSockets and built-in authoritative state, and per-tab seat tokens replaced accounts. Each member's role shifted to the matching part of the new architecture.
